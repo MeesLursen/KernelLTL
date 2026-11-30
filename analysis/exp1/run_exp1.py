@@ -151,6 +151,11 @@ def main() -> None:
 
     # ---- ablation floors -------------------------------------------------- #
     ablation_rows = []
+    # CLEANUP PASS (decision of 2026-11-30): the ablation rows should report
+    # "wrong_valid_distance" (the mean over the valid misses) in place of
+    # "semantic_distance" and "semantic_distance_valid". The shuffle recovers no
+    # target, so its value equals its distance over valid outputs (0.480); the
+    # rerun supplies the shuffle's interval for tab:exp1_ablation.
     floor_specs = [(m, c) for m, c in GREEDY_METRICS
                    if m in ("semantic_equivalent_rate", "invalid_rate",
                             "semantic_distance", "semantic_distance_valid")]

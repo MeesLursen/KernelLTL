@@ -11,6 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib import patheffects  # noqa: E402
 
 # palette (dataviz reference instance, print-safe with distinct line styles)
 BLUE = "#2a78d6"
@@ -44,10 +45,16 @@ def style_axes(ax) -> None:
     ax.tick_params(colors=INK_2, labelsize=8, length=3, width=0.7)
 
 
-def label_point(ax, text, x, y, xmax, dy) -> None:
-    """Annotate (x, y), flipping the label to the left near the right edge of the axis."""
+def label_point(ax, text, x, y, xmax, dy, halo: bool = False) -> None:
+    """Annotate (x, y), flipping the label to the left near the right edge of the axis.
+
+    ``halo`` draws a thin white outline around the text, so that a label that
+    has to sit on a curve stays legible.
+    """
     right = x > 0.6 * xmax
+    effects = [patheffects.withStroke(linewidth=2.5, foreground="white")] if halo else None
     ax.annotate(text, (x, y), xytext=(-4 if right else 4, dy),
                 textcoords="offset points", fontsize=7, color=INK_2,
                 ha="right" if right else "left",
-                va="bottom" if dy > 0 else "top")
+                va="bottom" if dy > 0 else "top",
+                path_effects=effects)
