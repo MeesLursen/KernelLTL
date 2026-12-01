@@ -1182,12 +1182,7 @@
     \begin{RSnewblock}
     For both experiments, we report estimates with $95\%$ confidence intervals rather than p-values. For sample statistics, we use the \emph{percentile bootstrap}: we resample the targets with replacement, recompute the statistic, repeat $10{,}000$ times under a fixed seed, and take the $2.5$th and $97.5$th percentiles of the resampled values as the interval. Such an interval expresses how far the reported number would move under a different draw of the validation set. Intervals for a single depth resample the targets of that depth. Intervals for the overall figures resample all $4{,}000$ targets, although the design fixes $1{,}000$ targets per depth, making the intervals slightly conservative. A measure taken over a subset of the targets, such as the valid misses, re-forms that subset in every resample. Whenever several outputs for a single target are made, each metric is first aggregated into one value before resampling. The regression of Experiment~2 states its intervals in its own design.
     \end{RSnewblock}
-
-
-    \section{Experiment 1 --- Can the decoder recover a formula from its embedding?} \label{sec:exp1_feasibility}
-    \begin{RSnewblock}
-    The first of our experiments answers the second of our research questions given in Section~\ref{sec:intro_rqs}: \textit{can a decoder recover the sampler's formulae from their embeddings?} We will do so by analyzing the greedy pass, the sampling pass, and lastly an ablation study in which we shuffle the embeddings across the targets. In Section~\ref{sec:exp1_design} we define the metrics by which we perform these analyses, then we report the results in Section~\ref{sec:exp1_results}, and discuss them in Section~\ref{sec:exp1_discussion}.
-    \end{RSnewblock}
+    
 
     \section{Experiment 1 --- Can the decoder recover a formula from its embedding?} \label{sec:exp1_feasibility}
     \begin{RSnewblock}
