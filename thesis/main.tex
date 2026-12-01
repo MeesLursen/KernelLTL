@@ -20,6 +20,14 @@
 %   RSplan          environment holding the content plan of a section that
 %                   still has to be written
 %   \RSfigure{...}  placeholder for a figure that still has to be made
+%
+% Restructuring pass of 2026-11-27 (datasets, training and validation protocol,
+% and the Experiment 1 design), to be resolved in the final pass:
+%   \RSdel{...}     text to cut (shown in grey between [Cut: ... ])
+%   RSdelblock      environment for a longer stretch to cut (shown in grey)
+%   \RSchange{...}  a change to make at this spot
+%   \RSadd{...}     content to add at this spot
+%   \RSmoved{...}   where the material that follows was moved from
 % ---------------------------------------------------------------------------
 \usepackage{xcolor}
 \DeclareRobustCommand{\RScut}[1]{\leavevmode{\color{red!75!black}\textbf{[RL removed:}~#1\textbf{]}}}
@@ -29,6 +37,11 @@
 \newenvironment{RSnewblock}{\par\color{blue!65!black}}{\par}
 \newenvironment{RSplan}{\par\medskip\color{orange!85!black}\noindent\textbf{[Plan for this section]}\par}{\par\medskip}
 \newcommand{\RSfigure}[1]{\fbox{\parbox{0.9\linewidth}{\centering\color{orange!85!black}\textbf{[Figure to make:}~#1\textbf{]}}}}
+\DeclareRobustCommand{\RSdel}[1]{\leavevmode{\color{red!75!black}\textbf{[Cut:}}~{\color{black!45}#1}{\color{red!75!black}\textbf{]}}}
+\newenvironment{RSdelblock}{\par\medskip\noindent{\color{red!75!black}\textbf{[Cut from here]}}\par\color{black!45}}{\par\noindent{\color{red!75!black}\textbf{[Cut up to here]}}\par\medskip}
+\DeclareRobustCommand{\RSchange}[1]{\leavevmode{\color{violet!80!black}\textbf{[Change:}~#1\textbf{]}}}
+\DeclareRobustCommand{\RSadd}[1]{\leavevmode{\color{green!45!black}\textbf{[Add:}~#1\textbf{]}}}
+\DeclareRobustCommand{\RSmoved}[1]{\leavevmode{\color{teal!80!black}\textit{[Moved here from #1]}}}
 % ---------------------------------------------------------------------------
 
 \begin{document}
@@ -69,7 +82,7 @@
     \section{Motivation}\label{sec:intro_motivation}
     \begin{RSplan}
     \begin{itemize}
-        \item Specification mining finds an LTL formula that reproduces a labelling of a system's traces. One route to it is to embed formulae in a semantic space and train a decoder that turns a point of that space back into a formula (Section~\ref{sec:symbolic_regression}).
+        \item Recovering an LTL formula from its behaviour, the labelling of a set of traces, is a form of symbolic regression. One route to it is to embed formulae in a semantic space and train a decoder that turns a point of that space back into a formula (Section~\ref{sec:symbolic_regression}).
         \item That route stands or falls with the representation: the decoder can only recover what the embedding keeps. How to build such a representation for LTL, and how to tell whether it is the limiting factor, is what this thesis is about.
         \item No definitions here. One or two sentences per idea, each pointing to the section of chapter~\ref{chap:background} that explains it.
     \end{itemize}
@@ -78,7 +91,7 @@
     \section{Problem Statement}\label{sec:intro_no_system}
     \begin{RSplan}
     \begin{itemize}
-        \item Mining is normally done against a system, which supplies the traces and the labelling. The representation and its decoder are built without one: the labelling comes from formulae drawn from a formula sampler (Algorithm~\ref{alg:formula_sampling_algorithm}), and the traces have to be chosen.
+        \item Traces and their labelling normally come from a system. The representation and its decoder are built without one: the labelling comes from formulae drawn from a formula sampler (Algorithm~\ref{alg:formula_sampling_algorithm}), and the traces have to be chosen.
         \item The sampler therefore decides which formulae must be recovered, and the kernel decides what the decoder sees. Everything in between is ours to choose: which traces, how many, and which anchors. Which traces and which anchors are chosen against the sampler, since its formulae are the only ones the decoder will be asked to recover.
         \item This brings its own challenges:
         \begin{itemize}
@@ -96,7 +109,7 @@
     \begin{itemize}
         \item Main question: how can the semantics of an LTL formula be represented so that the formula can be recovered from it?
         \item RQ1: Does the kernel, as instantiated, have the geometric properties on which recovery depends? Chapter~\ref{chap:kernel} derives these properties and how to obtain them, and the geometry analysis of Section~\ref{sec:kernel_geometry} checks them on the instance, without a decoder.
-        \item RQ2: Can a decoder recover the sampler's formulae from their embeddings, and does it find more than one syntactic form of a formula? Experiment~1 (Section~\ref{sec:exp1_feasibility}).
+        \item RQ2: Can a decoder recover the sampler's formulae from their embeddings? Experiment~1 (Section~\ref{sec:exp1_feasibility}).
         \item RQ3: Where recovery fails, did the representation lose what separates the target from other formulae, or did the decoder fail to use what was kept? Experiment~2 (Section~\ref{sec:exp_diagnosis}).
     \end{itemize}
     \end{RSplan}
@@ -917,12 +930,11 @@
     
 \chapter{Experiments}\label{chap:experiments}
     \begin{RSnewblock}
-    This chapter puts the representation of chapter~\ref{chap:kernel} to the test, in the order in which the pieces were built. Section~\ref{sec:kernel_instantiation} instantiates the kernel and, in a geometry analysis that needs no decoder, checks whether the instance has the rank and the division of leverage that chapter~\ref{chap:kernel} derives for it, and whether the trace sample gives the reference differences of Table~\ref{tab:reference_shares} the shares derived there. Sections~\ref{sec:model_training_overview} and~\ref{sec:model_validation} describe how the decoder was trained on the resulting embeddings and how it was validated.
+    In this chapter we will training a decoder using the representation design of chapter~\ref{chap:kernel} to see how it performs in practice. Section~\ref{sec:kernel_instantiation} instantiates the kernel and gives an analysis of the geometry of the embedding space. Sections~\ref{sec:datasets}, \ref{sec:judging_outputs}, \ref{sec:model_training_overview} and~\ref{sec:model_validation} describe the datasets, how the quality of an output of the decoder is judged, how the decoder was trained, and how it was validated. The \emph{evaluation sets}, one for each stage of the training curriculum, were used to produce the metrics and curves during the training process, and the hyperparameters and checkpoints were selected with them. The \emph{validation set} was used only during the experiments. Each result of both experiments was computed on it, and it played no part in training or selection.
 
-    Two experiments follow. \textbf{Experiment~1} (Section~\ref{sec:exp1_feasibility}) asks whether the decoder recovers a formula from its embedding. We read its validation data along two axes: whether the model \emph{recovers} a correct formula, and whether it \emph{discovers multiple syntactic forms} of the same formula. \textbf{Experiment~2} (Section~\ref{sec:exp_diagnosis}) asks, where the decoder fails, whether the representation lost what separates the target from other formulae, or whether the decoder failed to use what the representation kept.
-
-    Everything in this chapter uses a single instantiation of the kernel and a single trained decoder. We do not compare alternative instantiations, such as a trace distribution without the second process, an anchor set drawn without the rejection scheme, or a smaller anchor set. Chapter~\ref{chap:kernel} derives what each of these choices does to the representation, and the geometry analysis checks these derivations on the instance we use. What a comparison would add is whether recovery follows the representation across instantiations, and answering that would require training a decoder on each of them, which lies outside the scope of this thesis. Experiment~2 asks the same question within the one instance, by testing whether recovery follows how much of each target the representation keeps.
+    Two experiments follow in this chapter, and both of them use a single instantiation of the kernel and the same trained decoder. \textbf{Experiment~1} (Section~\ref{sec:exp1_feasibility}) asks whether the decoder recovers a formula from its embedding, under greedy decoding and under sampling. \textbf{Experiment~2} (Section~\ref{sec:exp_diagnosis}) asks, where the decoder fails, whether the representation lost what separates the target from other formulae, or whether the decoder failed to use what the representation kept.
     \end{RSnewblock}
+
 
     \section{Kernel instantiation}\label{sec:kernel_instantiation}
     All the embeddings used in our experiments were produced by our implementation \texttt{KernelLTL} of the covariance kernel detailed in chapter~\ref{chap:kernel}. It was built once and persisted so that every part of the training process could make use of the same anchor set $\Psi$, trace sample $\widehat\Sigma$, satisfaction vectors of the anchors on $\widehat\Sigma$, and random number generator $\text{RNG}$. This single instantiation fixes the input space for every dataset in this chapter: the four curriculum stage datasets, each stage's evaluation dataset, and the validation dataset. The kernel was created under a master $\text{RNG}$ seed of $1$. Its anchor set consisted of $M = 1024$ formulae selected by the $k^{\pm}$ rejection scheme detailed in Section~\ref{sec:anchor_selection}, at similarity threshold $\tau = 0.5$, with candidates drawn from the sampler of Algorithm~\ref{alg:formula_sampling_algorithm} at maximum depth $5$. The sample of $N = 500{,}000$ traces of length $T = 20$ over $n_{\text{AP}} = 5$ atomic propositions, with a $\lambda=0.3$ mixing coefficient and flipping probability $p_\text{flip}=0.1$, was constructed according to the procedure described in Section~\ref{sec:sampling_process}. Specifically, $350{,}000$ traces were drawn from the first process, $150{,}000$ from the second, and the all-true and all-false traces were added to the sample. The entire set was then deduplicated, which removed $2$ traces from the $150{,}000$ traces from the second process, such that the total sample consisted of $350{,}000$ traces from the first process, $149{,}998$ traces from the second process, and the two constant traces. 
@@ -1057,41 +1069,65 @@
     For the reference differences that the design serves, all with shares at or above the target share, the realized shares in Table~\ref{tab:geom_reference} fell short of their values under $\mathcal T$ by less than this $\varepsilon$. The chance level returns in Experiment~2, where the mean leverage $\frac{L_D}{|D|}$ of the traces on which two formulae disagree takes its place, and reduces to it when the division is even (Section~\ref{sec:diag_design}). [THIS FINAL SENTENCE IS PRELIMINARY, WE HAVEN'T FINALIZED THE DESIGN OF EXP2 YET AND WE SHOULDN'T TAKE THIS AS A GUIDELINE.]
 
 
-    \section{Model training overview}\label{sec:model_training_overview}
-    We trained the decoder with the cross-entropy objective of Section~\ref{sec:prelim_ce} on a curriculum of four datasets of increasing formula depth, after a search for its learning rate, dropout and weight decay on the first of them.
-    
-    \subsection{Curriculum datasets}\label{sec:curriculum_data}
-    The formulae used during training were generated with the sampler described in Algorithm~\ref{alg:formula_sampling_algorithm}, in four cumulative rounds of increasing maximum depth. Each round extended the set produced by the previous one and sampled under its own leaf probability range $p_{\text{leaf}}$, listed in Table~\ref{tab:curriculum}. The lower ranges at the later rounds counteract the sampler's bias toward shallow trees as the depth bound grows. The result is a single pool of $890{,}493$ formulae of depth at most $5$, distributed over depths $0$ through $5$ as $22{,}612$, $26{,}041$, $50{,}385$, $110{,}119$, $219{,}448$, and $461{,}888$ formulae respectively. The training set of stage $i$ is this pool restricted to depth at most $i+1$, so that the four stages are \emph{nested}: every formula seen at one stage is seen again at all later stages, and each stage adds only the formulae of the next depth. Because each round draws approximately as many formulae as all previous rounds combined, this restriction approximately doubles the training set at every stage. Each item in the training set stores the formula's canonical string and its $M$-dimensional embedding. Items in the evaluation and validation datasets additionally store the formula's satisfaction vector on $\widehat\Sigma$.
-    
-    The evaluation sets were carved out of the same partition as the validation dataset, under the semantic exclusion described in Section~\ref{sec:model_validation}, and are likewise nested depth prefixes. At depth $2$ the census of Section~\ref{sec:model_validation} contained $12{,}385$ non-trivial equivalence classes, of which $3{,}727$ were realized nowhere in the pool. Of these, $1{,}250$ were withheld ($1{,}000$ to the validation dataset and $250$ to the stage evaluation sets) and the remaining $2{,}477$ were added to the training data of every stage, one representative formula per class, so that the model is exposed to as much of the finite depth-$2$ behavior space as the holdout permits. At depths $3$ through $5$ the evaluation formulae were obtained by the same rejection sampling as the validation dataset, at $250$, $500$, and $1{,}000$ formulae per depth respectively. The holdout consisted only of formulae of depths $2$ through $5$, and every formula of depth $0$ or $1$ therefore remains in the training data. It is important that the model is presented with the temporal behavior of each atomic formula and of each singly-nested operator during training as these formulae form the basic building blocks needed to compose the more complex formulae.
-    
-    Before we move on, we'd like to linger on some of the choices that were under consideration during the design of our curriculum datasets. The training split retains duplicate samples, whereas the evaluation and validation splits hold at most one formula per equivalence class. This is done to acquaint the model with the different syntactical forms that produce a certain singular embedding. The training data also retained trivial formulae, whereas, as previously mentioned, the evaluation dataset as well as the validation dataset do not contain any such formulae. While the objective of inferring trivial formulae is meaningless in the setting of specification mining, their existence and use in the language is considerably meaningful. It is important for a model that we wish to teach the latent meaning of different LTL formulae to be exposed to the different syntactical structures that produce decidedly trivial semantics, as well as teach it how to meaningfully compose such structures.
-    
+    % =========================================================================
+    % RESTRUCTURING PASS (2026-11-27), work in progress. What both experiments
+    % use stays before Experiment 1, in three sections: Datasets, Model training
+    % and Validation protocol; what only Experiment 1 uses moved into its Design
+    % subsection. Markers: \RSdel / RSdelblock (cut), \RSchange (change), \RSadd
+    % (add), \RSmoved (provenance). Section titles are provisional. The text
+    % before this pass is in main.patched.before_restructure.tex.
+    % =========================================================================
+    \section{Datasets}\label{sec:datasets}\label{sec:curriculum_data}
+    % sec:curriculum_data was the label of the former subsection \emph{Curriculum datasets}; kept so that references still resolve.
+    \begin{RSnewblock}
+    The training datasets are constructed from a pool of $890{,}493$ formulae of depth at most $5$, generated with the sampler of Algorithm~\ref{alg:formula_sampling_algorithm}. At depth $2$ the formulae are few enough to enumerate exhaustively, and enumerating them gave a census of every non-trivial depth-$2$ behavior on $\widehat\Sigma$, consisting of $12{,}385$ satisfaction vectors, of which $3{,}727$ were not already realized by any formula in the pool. Of these, $1{,}250$ were drawn at random and held out, and one formula for each of the remaining $2{,}477$ was added to the pool, so that the model is exposed to as much of the finite depth-$2$ behavior space as the holdout permits.
+
+    The training set of stage~$i$ consists of the formulae of the pool of depth at most $i+1$, so that the four training sets are \emph{nested}. This means that every formula seen at one stage is seen again at all later stages, and each stage adds only the formulae of the next depth. Table~\ref{tab:curriculum} gives their sizes. The training sets were not filtered and keep repeated strings, different strings with the same satisfaction vector, and trivial formulae. For instance, the training dataset at stage~$4$, contained $892{,}970$ formulae with $764{,}581$ distinct strings and $410{,}805$ distinct satisfaction vectors.
+
+    The held-out sets, that is, the validation set and the evaluation sets, consist of formulae of depths $2$ to $5$ whose satisfaction vector on $\widehat\Sigma$ is non-trivial. The held-out sets start at depth $2$ because the model should be presented during training with the temporal behavior of each atomic formula and of each singly-nested operator, as these formulae form the basic building blocks needed to compose the more complex formulae. The $6{,}000$ held-out satisfaction vectors are pairwise distinct, and none of them is among the $410{,}805$ distinct satisfaction vectors of the training data. At depth $2$, the held-out formulae realize the $1{,}250$ census behaviors that were held out. At depths $3$ to $5$ the formulae are far too many to enumerate, and the held-out formulae were instead sampled from Algorithm~\ref{alg:formula_sampling_algorithm} at the same time as the training pool, and held out from that point forward. For each depth, the held-out formulae were then split at random between the validation set, which received $1{,}000$ formulae at every depth, and the evaluation sets, which received $250$, $250$, $500$ and $1{,}000$ formulae at depths $2$ to $5$. The evaluation set of stage~$i$ holds the evaluation formulae of depths $2$ to $i+1$, so that the evaluation sets are nested like the training sets. Each training item stores the formula's canonical string and its $M$-dimensional embedding, and each held-out item additionally stores the formula's satisfaction vector on $\widehat\Sigma$.
+    \end{RSnewblock}
+
     \begin{table}[ht]
         \centering
-        \caption{The four-stage training curriculum.}
+        \caption{The datasets of the four curriculum stages and the validation set. The depth coverage is that of the training formulae; the held-out formulae of a stage form its evaluation set.}
         \label{tab:curriculum}
-        \begin{tabular}{lccrrl}
+        \begin{tabular}{lcrrl}
             \toprule
-            & & & & \multicolumn{2}{c}{Evaluation formulae} \\
-            \cmidrule(lr){5-6}
-            Stage & Depth coverage & $p_{\text{leaf}}$ & Training formulae & Total & Per depth ($2/3/4/5$) \\
+            & & & \multicolumn{2}{c}{Held-out formulae} \\
+            \cmidrule(lr){4-5}
+            Set & Depth coverage & Training formulae & Total & Per depth ($2/3/4/5$) \\
             \midrule
-            1 & $0$--$2$ & $0.2$--$0.5$   & $101{,}515$ & $250$     & $250$ / -- / -- / -- \\
-            2 & $0$--$3$ & $0.1$--$0.5$   & $211{,}634$ & $500$     & $250$ / $250$ / -- / -- \\
-            3 & $0$--$4$ & $0.01$--$0.5$  & $431{,}082$ & $1{,}000$ & $250$ / $250$ / $500$ / -- \\
-            4 & $0$--$5$ & $0.01$--$0.4$  & $892{,}970$ & $2{,}000$ & $250$ / $250$ / $500$ / $1{,}000$ \\
+            Stage 1 & $0$--$2$ & $101{,}515$ & $250$     & $250$ / -- / -- / -- \\
+            Stage 2 & $0$--$3$ & $211{,}634$ & $500$     & $250$ / $250$ / -- / -- \\
+            Stage 3 & $0$--$4$ & $431{,}082$ & $1{,}000$ & $250$ / $250$ / $500$ / -- \\
+            Stage 4 & $0$--$5$ & $892{,}970$ & $2{,}000$ & $250$ / $250$ / $500$ / $1{,}000$ \\
+            \midrule
+            Validation & $2$--$5$ & ---     & $4{,}000$ & $1{,}000$ / $1{,}000$ / $1{,}000$ / $1{,}000$ \\
             \bottomrule
         \end{tabular}
     \end{table}
-    
-    \subsection{Curriculum training}\label{sec:curriculum_pretraining}
-    We implemented our \texttt{LTLModel} model class on top of the HuggingFace \textsc{Transformers} (version \href{https://github.com/huggingface/transformers/tree/v4.57.6}{4.57.6}) \texttt{GPT2LMHeadModel} architecture, with cross-attention enabled. The model comprises $12$ transformer blocks, each with $16$ attention heads and a hidden-state dimension of $1024$, and takes the dropout value selected by the hyperparameter search described next.
-    
-    Prior to training, the \textit{learning rate}, \textit{dropout} and \textit{weight decay} hyperparameters were fixed by a three-phase search conducted on the first stage of the curriculum, judged by the cross-entropy loss on the evaluation dataset of the first stage of the curriculum. Phase~A sweeps the peak learning rate over the grid $[10^{-5}, 5\times10^{-5}, 10^{-4}, 5\times10^{-4}, 10^{-3}, 5\times10^{-3}]$ while holding dropout and weight decay at the defaults of $0.1$ and $0.01$. Phase~B carries the winning learning rate into a $20$-trial Bayesian search over dropout $\in \{0, 0.05, \dots, 0.2\}$ and weight decay $\in [0.005, 0.02]$, conducted with the \textsc{Optuna} (version \href{https://github.com/optuna/optuna/tree/v4.8.0}{4.8.0}) integration for the \textsc{Transformers} library, with the Phase-A defaults enqueued as its first trial to serve as a baseline. Phase~C re-sweeps the learning rate at the Phase-B optimum, and runs only when that optimum both improves on and differs from the baseline trial, finally returning the best found configuration across all phases. Every run in the search used the same one-epoch linear warmup. Runs in Phases~A and~C stopped early with a patience of $10$ epochs and were judged by their best epoch, whereas each Phase-B trial stopped early with a patience of $5$ epochs and was scored at the epoch at which it halted, the value that the integration reports (Appendix~\ref{app:hpo}).
-    
-    Phase~A selected a peak of $10^{-4}$, ahead of $5\times10^{-5}$ by $0.0054$ in evaluation cross-entropy. Phase~B then improved on the default regularization under the identical trial protocol, moving the objective from $0.0644$ to $0.0585$ at a dropout of $0.15$ and a weight decay of $0.0154$. Because this both improved on and differed from the baseline, it triggered the Phase-C re-sweep, which reconfirmed $10^{-4}$ as the peak learning rate. The search thus fixed the configuration carried into every curriculum stage: peak learning rate $10^{-4}$, dropout $0.15$, weight decay $0.0154$, at which its winning run reached a stage-$1$ evaluation cross-entropy of $0.0545$. Table~\ref{tab:hpo_summary} records the selection; the full per-phase sweeps are reported in Appendix~\ref{app:hpo}.
-    
+
+
+    \section{Judging the quality of an output}\label{sec:judging_outputs}
+    % Provisional title. The greedy-decoding clause and the paragraph on judging an output moved here from the Validation protocol, and the definitions of the two rates from the design of Experiment 1, so that the evaluation during training and both experiments refer back to them.
+    \begin{RSnewblock}
+    Throughout this chapter, whenever we read the generated output of the decoder for a given target formula, we do so under a greedy decoding scheme, where the decoder picks the highest-probability token at every step, unless specified otherwise. If the generated output parses successfully into a formula AST, we judge the quality of this validly generated formula $\hat \phi$ by its satisfaction vector $\satvec_{\hat \phi}$ on $\widehat\Sigma$. We say that the decoder fully \emph{recovers} a target when its output is equivalent to the target on $\widehat\Sigma$. Additionally, for a target $\phi$ and an output $\hat\phi$, the \emph{semantic distance} is the share of the traces on which the two disagree,
+    \begin{equation}
+        \frac{|D|}{N} \;=\; \frac{1}{N}\sum_{i=1}^{N} \mathbf{1}\!\left[\,\satvec_{\phi}^{\,i} \neq \satvec_{\hat\phi}^{\,i}\,\right],
+        \label{eq:semantic_distance}
+    \end{equation}
+    with $D$ their disagreement set (Section~\ref{sec:what_anchors_control}). The distance is $0$ exactly when the output recovers the target. Both equivalence and distance are taken on the trace sample, and equivalence on $\widehat\Sigma$ does not imply logical equivalence more broadly, which we do not test. An output that does not parse to a well-formed formula is \emph{invalid}, meaning that we cannot calculate its satisfaction vector, and therefore cannot calculate its semantic distance to the target. Over a set of targets, the \emph{equivalence rate} refers to the share of targets that their output recovers, and the \emph{invalid rate} to the share of targets whose output is invalid.
+    \end{RSnewblock}
+
+
+    \section{Model training}\label{sec:model_training_overview}\label{sec:curriculum_pretraining}
+    % sec:curriculum_pretraining was the label of the former subsection \emph{Curriculum training}; kept so that references still resolve.
+    \begin{RSnewblock}
+    We trained the decoder of Section~\ref{sec:model_architecture} with the cross-entropy objective of Section~\ref{sec:prelim_ce} on the four training sets of Section~\ref{sec:datasets}, after a hyperparameter optimization procedure, tuning the learning rate, dropout and weight decay parameters. The decoder is our \texttt{LTLModel} class, built on the \texttt{GPT2LMHeadModel} architecture of HuggingFace \textsc{Transformers} (version \href{https://github.com/huggingface/transformers/tree/v4.57.6}{4.57.6}) with cross-attention enabled. It comprises $12$ transformer blocks, each with $16$ attention heads and a hidden-state dimension of $1024$, for $202.1$ million parameters in total.
+
+    The search ran in three phases on the first stage of the curriculum, judging every run by the cross-entropy loss on the evaluation set of that stage. Phase~A swept the peak learning rate over a six-point grid from $10^{-5}$ to $5\times10^{-3}$, with dropout and weight decay held at the defaults of $0.1$ and $0.01$. Phase~B carried the selected learning rate into a $20$-trial Bayesian search over dropout $\in \{0, 0.05, \dots, 0.2\}$ and weight decay $\in [0.005, 0.02]$, through the \textsc{Optuna} package integrated into \textsc{Transformers}. Because the optimal parameters found in Phase-B both improved on and differed from the default droupout and weight decay settings of Phase~A, there was an additional Phase~C that then performed a second sweep of the learning rate parameter, using the optimal values for dropout and weight-decay found in Phase~B. This search thusly fixed the hyperparameter configuration that was carried into every curriculum stage, setting the learning rate at $10^{-4}$, dropout at $0.15$, and weight decay at $0.0154$. Table~\ref{tab:hpo_summary} records the selection, and Appendix~\ref{app:hpo} reports the full sweeps. Unlike every other run, which was judged by its best epoch, each Phase-B trial was scored at the epoch at which early stopping halted it. Section~\ref{sec:limitations} quantifies the effect.
+    \end{RSnewblock}
+
     \begin{table}[ht]
         \centering
         \caption{Outcome of the three-phase hyperparameter search on stage~1. Each phase searches one part of the space with the rest held at the previous phase's choice. Full sweeps: Appendix~\ref{app:hpo}.}
@@ -1106,9 +1142,11 @@
             \bottomrule
         \end{tabular}
     \end{table}
-    
-    The model with randomly initialized weights was then trained on the four stages of our curriculum, using a custom subclass \texttt{CETrainer} of the \textsc{Transformers} \texttt{Trainer} class, adjusted to suit our data collection needs. Training was done on four \textsc{Nvidia H100} GPUs. Each stage ran for up to $100$ epochs under early stopping with a patience of $10$ epochs. The successive stages resumed from the checkpoint of the previous stage at which it reached the minimum cross-entropy loss on its respective evaluation dataset. The peak learning rate was reset to $10^{-4}$ at the start of every stage and decayed linearly within it, after the same one-epoch warmup. Table~\ref{tab:curriculum_hyperparams} in the appendix gives the configuration held constant across all four stages, and Table~\ref{tab:pretraining} the resulting per-stage schedule and convergence.
-    
+
+    \begin{RSnewblock}
+    The model, with randomly initialized weights, was then trained on the four stages of the curriculum on four \textsc{Nvidia H100} GPUs. Each stage ran for up to $100$ epochs under early stopping with a patience of $10$ epochs, and restored the epoch at which the cross-entropy on its evaluation set was lowest. Each successive stage started from the weights restored at the previous one. The peak learning rate was also reset to $10^{-4}$ at each successive state and, after a one-epoch warmup, was set to decay linearly towards zero over the $100$-epoch limit. Table~\ref{tab:curriculum_hyperparams} in the appendix gives the configuration we used across all four stages, and Table~\ref{tab:pretraining} the resulting per-stage schedule and convergence. During evaluation, which happened after each epoch of training, in addition to calculating the cross-entropy loss on the evaluation dataset, our subclass \texttt{CETrainer} of the \textsc{Transformers} \texttt{Trainer} class also performed a pass decoding the formulae of this dataset and recorded the equivalence rate and the invalid rate (Section~\ref{sec:judging_outputs}), shown in Figure~\ref{fig:pretraining_curves}. We selected checkpoints by the evaluation cross-entropy, so that the selection criterion lives in the same space as the training objective. The other measures were monitored for diagnostic purposes only and did not partake in the model selection procedure.
+    \end{RSnewblock}
+
     \begin{table}[ht]
     \centering
     \caption{Per-stage training schedule and convergence. Each stage restores the epoch of lowest evaluation cross-entropy and halts $10$ epochs later, this being the early-stopping patience.}
@@ -1127,129 +1165,69 @@
 
     \begin{figure}[tbp]
         \centering
-        \includegraphics[width=\textwidth]{Figures/pretraining_curves.png}
-        \caption{Training curves of the four curriculum stages. Top: training and evaluation cross-entropy, with the restored checkpoint, the epoch of lowest evaluation cross-entropy, marked. Bottom: greedy equivalence rate and semantic distance on each stage's evaluation set, with an invalid generation counted at distance $1$; markers give the best epoch of each curve.}
+        \includegraphics[width=\textwidth]{Figures/training_curves.png}
+        \caption{Training curves of the four curriculum stages. Top: training and evaluation cross-entropy, with the restored checkpoint, the epoch of lowest evaluation cross-entropy, marked. Bottom: greedy equivalence rate and invalid rate on each stage's evaluation set; markers give the epoch of the highest equivalence rate.}
         \label{fig:pretraining_curves}
     \end{figure}
-    
-    Both during training and during the hyperparameter search, we opted to do early stopping and model selection based on cross-entropy loss. The main rationale for this is that this way our selection criteria live in the same space as the objective that the training process is optimizing for. There is more at play however and looking at the curves of Figure~\ref{fig:pretraining_curves}, there is one obvious consequence of using cross-entropy loss for early stopping that is worth drawing out, because it is one we regard as desirable rather than detrimental. Generally, the epoch at which the lowest evaluation cross-entropy is obtained precedes the epoch at which the semantic metrics would peak. For every stage beyond the first, there is still measurable room for the model to improve on both semantic metrics after the cross-entropy loss has converged. We could simply train our model longer at each stage, or stop early and restore the best model based on either one of the semantic metrics, in order to close this gap. 
-    \RScut{why the remaining gap was desirable: it left the base model the output diversity that the policy-gradient finetuning of the RL experiment depended on. Without that experiment, this paragraph needs a new ending, or can stop after its second sentence}
-    
-    \section{Model validation}\label{sec:model_validation}
-    All results of Experiments~1 and~2 were computed on a held-out validation dataset. The dataset consists of $4{,}000$ formulae, split evenly into subsets of $1{,}000$ formulae for each of the depths $2$ through $5$, with no two formulae having identical satisfaction vectors. Duplicate entries were rejected by hashing each candidate formula's satisfaction vector and comparing the resulting object, rejecting and resampling when the candidate formula's hashed satisfaction vector was already present in the dataset. Formulae whose satisfaction vector is constant on $\widehat\Sigma$, the trivial formulae, were rejected as well. At depth $2$ the space of semantically distinct formulae is small enough to enumerate exhaustively, and we did so, obtaining a census of every non-trivial depth-$2$ behavior realizable under $\widehat \Sigma$. The depth-$2$ validation items were drawn at random from the equivalence classes of this census, excluding those that were already present in any of the training and evaluation datasets used during the experiments. At depths $3$ through $5$ the space is far too large to enumerate, and the items were instead obtained by rejection sampling, discarding any candidate that was trivial or whose satisfaction vector had already been seen in the training data, in the per-stage evaluation data used to select the checkpoints, or earlier in the sampling process itself. The candidates were taken first from the formulae of earlier evaluation and validation sets, themselves drawn with Algorithm~\ref{alg:formula_sampling_algorithm}, and at every depth these sufficed, so that no fresh draws were needed. Our rejection strategy is conservative, it can only reject false equivalencies and can never admit false distinctness. Our notion of identity is predicated on the deterministic hashing of the fixed trace sample, no two formulae that are genuinely logically equivalent could ever be considered distinct after hashing and thus never be selected at the same time. 
-    
-    As the training dataset descriptions in Section~\ref{sec:curriculum_data} make clear, our validation dataset only contains formulae of depths on which the model was trained. Thus, any claims about \emph{generalization to unseen formulae} put forward in the analysis of the validation results must be interpreted as \emph{generalization to unseen formulae within the training depth range}. We make no claims about extrapolation beyond these depths. Moreover, the depth range is narrower than the training distribution at the lower end: formulae of depth $0$ and $1$, the atomic propositions and the singly-nested operators, were deliberately never held out, for the reason given in Section~\ref{sec:curriculum_data}, and so appear nowhere in the validation dataset.
-    
-    The model was evaluated on the validation dataset by having it generate responses to the semantic embeddings of the formulae in the dataset. We examined the models under two regimes: one greedy pass where the model generated one sequence per embedding, and one stochastic pass where the model generated five sequences per embedding. See Table~\ref{tab:validation_generation_settings} for an overview of the specific generation arguments used during both passes. The greedy pass probes the model at the mode of its per-step generation policy. Under this strategy it always emits the highest-probability token at every step and so measures the quality of the model's first-choice formula. The stochastic pass instead probes the model's generative distribution. By drawing five independent samples for each embedding it asks whether a correct formula lies anywhere within the set of candidates the model puts forth. The two regimes thus mirror the two ways one might put a specification-mining model to use: one that returns a single specification, and one that returns a list of candidates for a user to inspect. From both passes we recorded the data from which the validation metrics were computed. We specify exactly what those metrics are in the following section. 
-    
-    \begin{table}[ht]
-        \centering
-        \caption{Decoding settings for the two validation passes.}
-        \label{tab:validation_generation_settings}
-        \begin{tabular}{lcc}
-            \toprule
-            Argument & Greedy pass & Sampling pass \\
-            \midrule
-            \texttt{do\_sample}             & \texttt{False}    & \texttt{True} \\
-            \texttt{temperature}            & ---               & $1.0$ \\
-            \texttt{num\_beams}             & $1$               & $1$ \\
-            \texttt{num\_return\_sequences} & $1$               & $5$ \\
-            \bottomrule
-        \end{tabular}
-    \end{table}
-    
-    \subsection{Data collection}\label{sec:data_collection}
-    The two validation passes of Section~\ref{sec:model_validation} write the raw, per-generation records detailed in Table~\ref{tab:validation_record_schema}. Each pass emits one flat stream of records. The greedy pass generates a single sequence per target and therefore writes one record per target, giving $4{,}000$ records in total. The sampling pass draws $K = 5$ sequences per target and writes one record per draw, flattened across targets, giving $4{,}000 \times 5 = 20{,}000$ records.
 
-    \begin{table}[ht]
-        \centering
-        \caption{Fields recorded for each generation.}
-        \label{tab:validation_record_schema}
-        \begin{tabular}{l l p{7.4cm}}
-            \toprule
-            Field & Pass & Description \\
-            \midrule
-            \texttt{formula\_id}                & both    & index of the target in the validation dataset and the key to which every record is tied \\
-            \texttt{k\_idx}                     & top-$K$ & index $0,\dots,K{-}1$ of the draw among a target's $K$ samples \\
-            \texttt{target\_depth}              & both    & AST depth of the target formula \\
-            \texttt{target\_formula\_str}       & greedy  & canonical string of the target formula \\
-            \texttt{generated\_formula\_str}    & both    & string decoded from the generated sequence \\
-            \texttt{generated\_depth}           & both    & depth of the generated AST if valid; \texttt{null} when it fails to parse \\
-            \texttt{token\_ids}                 & both    & exact token sequence emitted by the decoder (boundary markers kept, trailing padding removed) \\
-            \texttt{is\_invalid}                & both    & indicates the generated string does not parse to a well-formed formula \\
-            \texttt{is\_semantic\_equivalent}   & both    & indicates that generation and target agree on every trace in $\widehat\Sigma$ \\
-            \texttt{semantic\_distance}         & both    & normalized Hamming distance between the two satisfaction vectors over $\widehat\Sigma$ \\
-            \bottomrule
-        \end{tabular}
-    \end{table}
 
-    Both the \texttt{target\_depth} and the \texttt{generated\_depth} metrics are computed in accordance with the definition given in Section~\ref{sec:formula_representation}. The \texttt{is\_invalid} indicator shows whether the generated sequence successfully parses to a well-formed LTL formula, while the \texttt{is\_semantic\_equivalent} indicator shows whether any such well-formed formula agrees with respect to the satisfaction value on every trace in $\widehat{\Sigma}$ with the target formula. Finally, for a valid generation $\hat\phi$ against target $\phi$, the \texttt{semantic\_distance} records the normalized Hamming distance from the generated formula's satisfaction vector to that of the target's:
-    \begin{equation}
-        \texttt{semantic\_distance}(\phi, \hat\phi) \;=\; \frac{1}{N}\sum_{i=1}^{N} \mathbf{1}\!\left[\,\satvec_{\phi}^{\,i} \neq \satvec_{\hat\phi}^{\,i}\,\right],
-        \label{eq:semantic_distance}
-    \end{equation}
-    and an invalid generation is recorded at the maximal distance $1$.
+    \section{Validation protocol}\label{sec:model_validation}
+    \begin{RSnewblock}
+    All results of Experiments~1 and~2 were computed on the validation set of Section~\ref{sec:datasets}, which comprised $4{,}000$ formulae, $1{,}000$ at each of the depths $2$ to $5$. Since the validation set does not contain formulae outside the range of depths on which the model was trained, we intend any claims about \emph{generalization to unseen formulae} that are put forward in the analysis of the validation results to be interpreted as \emph{generalization to unseen formulae within the training depth range}. Within this range, \emph{unseen} is meant in the sense that no target's satisfaction vector occurs in the training data, so that an output that recovers a target is genuine generalization, rather than merely recall of a training formula.
 
-    Every metric we report later in this chapter is a deterministic function of these records, computed post-hoc and defined at the point where they first appear in the analyses.
+    For both experiments, we generated one greedy output of at most $512$ tokens for every target, with a single beam, on four GPU processes. For Experiment~1, we performed an additional pass drawing five outputs for every target by sampling at temperature $1.0$, with a single beam under the same token cap. Each of the four GPU processes seeded its random number generator for the sampler with $0$ plus its index. No output of either pass came close to the maximum token cap. The longest greedy output had $124$ tokens and the longest sampled one $102$, and every output ended with the end-of-sequence token. For every output of both passes, $4{,}000$ greedy and $20{,}000$ sampled, we recorded the generated tokens, whether it parses into a valid formula, its depth, whether it is equivalent to the target, and finally their semantic distance (Appendix~\ref{app:validation_records}).
+    \end{RSnewblock}
 
-    
-    \subsection{Metrics and analyses}\label{sec:exp1_analyses}
-    In this section we lay out the main analytical framework for answering the research questions of Experiment 1. We read the validation data along the two axes \RSnew{given at the start of this chapter}. The first axis analyses whether the model \emph{recovers} a correct specification for a given embedding. The second analyses whether the model can \emph{discover multiple syntactic forms} of the same specification. 
-    
-    We analyze the performance of our model with three metrics. Our main notion of correctness for this section is \textit{equivalence on the trace sample}. That is, we say the model correctly retrieves the specification encoded by the embedding when it outputs a formula that holds on exactly the same traces of $\widehat\Sigma$ as the target formula. The secondary metric against which the model's success is measured is \textit{semantic distance}. This metric serves as a continuous notion of correctness where the lower the semantic distance is, the closer the model was in recovering the formula with the right semantics. An equivalent formula has a semantic distance of 0 to the target formula. Finally, we report the \textit{invalid rate}, which measures the proportion of output strings that did not parse correctly into formulae.  We report the results of both the greedy and the sampling pass. The latter allows us to construct an additional metric, namely \textit{pass@$k$}.
+    \subsection{Statistical conventions}\label{sec:stats_framework}
+    \begin{RSnewblock}
+    For both experiments, we report estimates with $95\%$ confidence intervals rather than p-values. For sample statistics, we use the \emph{percentile bootstrap}: we resample the targets with replacement, recompute the statistic, repeat $10{,}000$ times under a fixed seed, and take the $2.5$th and $97.5$th percentiles of the resampled values as the interval. Such an interval expresses how far the reported number would move under a different draw of the validation set. Intervals for a single depth resample the targets of that depth. Intervals for the overall figures resample all $4{,}000$ targets, although the design fixes $1{,}000$ targets per depth, making the intervals slightly conservative. A measure taken over a subset of the targets, such as the valid misses, re-forms that subset in every resample. Whenever several outputs for a single target are made, each metric is first aggregated into one value before resampling. The regression of Experiment~2 states its intervals in its own design.
+    \end{RSnewblock}
 
-    The pass@$k$ metric is an unbiased estimator \citep{chen_evaluating_2021} of the probability that at least one of $k$ generations is correct. It is computed as follows:
+
+    \section{Experiment 1 --- Can the decoder recover a formula from its embedding?} \label{sec:exp1_feasibility}
+    \begin{RSnewblock}
+    The first of our experiments answers the second of our research questions given in Section~\ref{sec:intro_rqs}: \textit{can a decoder recover the sampler's formulae from their embeddings?} We will do so by analyzing the greedy pass, the sampling pass, and lastly an ablation study in which we shuffle the embeddings across the targets. In Section~\ref{sec:exp1_design} we define the metrics by which we perform these analyses, then we report the results in Section~\ref{sec:exp1_results}, and discuss them in Section~\ref{sec:exp1_discussion}.
+    \end{RSnewblock}
+
+    \section{Experiment 1 --- Can the decoder recover a formula from its embedding?} \label{sec:exp1_feasibility}
+    \begin{RSnewblock}
+    The first of our experiments answers the second of our research questions given in Section~\ref{sec:intro_rqs}: \textit{can a decoder recover the sampler's formulae from their embeddings?} We will do so by analyzing the greedy pass, the sampling pass, and lastly an ablation study in which we shuffle the embeddings across the targets. In Section~\ref{sec:exp1_design} we define the metrics by which we perform these analyses, then we report the results in Section~\ref{sec:exp1_results}, and discuss them in Section~\ref{sec:exp1_discussion}.
+    \end{RSnewblock}
+
+    \subsection{Experiment 1 design}\label{sec:exp1_design}
+    \subsubsection{Recovery}\label{sec:exp1_recovery}
+    \begin{RSnewblock}
+    The decoder can generate a formula for a target by either taking the highest-probability token at every step, as in the greedy pass, or by sampling every token from its own distribution over the vocabulary, as in the sampling pass. Greedy decoding is deterministic and therefore always returns the decoder's first choice for each target, assembled from the most probable token at each step. Sampling instead has a range of several possible candidates per target, but when drawing only single formula, that formula tends to be correct less often than the greedy first choice formula \citep{chen_evaluating_2021}. To analyze recovery for the greedy decoding pass, we investigate for each target $\phi$ whether the generated formula is equivalent to the target, and aggregate this into the equivalence rate. For the sampling pass we instead count the number $c_\phi$ of the five generated formulae that are equivalent to the target. From these counts, the pass@$k$ metric \citep{chen_evaluating_2021} gives an unbiased estimate of the probability that at least one of $k$ draws recovers the target, averaged over the targets,
     \begin{equation}\label{eq:pass_at_k}
         \mathrm{pass@}k \;:=\; \mathbb{E}_{\phi}\!\left[\, 1 - \frac{\binom{n - c_\phi}{k}}{\binom{n}{k}} \,\right],
     \end{equation}
-    with (in our case) $n = 5$ samples per target and $c_\phi$ the number of those samples equivalent to $\phi$, reported for $k = 1, \dots, 5$. Pass@$k$ separates two distinct senses in which the model may be said to "recover" a target: whether its highest-probability output is correct, captured by the greedy pass and by pass@$1$, and whether a correct form lies anywhere in the policy's support, captured as $k$ grows toward $5$.
+    with, in our case, $n = 5$, for $k = 1, \dots, 5$. Thus, pass@$1$ is the per-draw equivalence rate, and pass@$5$ the share of targets with at least one equivalent generated formula. Both the equivalence rate and pass@$k$ are reported overall and for each target depth. The two ways of generating are compared by setting pass@$k$ against the greedy equivalence rate.
+    \end{RSnewblock}
 
-    % Perhaps we also want to report the gap between two passes. left it out for now because I dont know what question it answers.
-    
-    The second axis concerns itself with whether our model is able to produce multiple syntactical forms for a given embedding. To do so, we introduce two further metrics, \textit{distinct-correct count} and \textit{self-BLEU}. The distinct-correct count is the number of distinct generated strings among the model's five outputs in the sampling pass that are equivalent to the target formula. It measures how many genuinely different correct syntactical forms the policy is able to produce. Self-BLEU \citep{zhu_texygen_2018} measures a different side of generation diversity. It captures the internal diversity of a set of generated sequences. It is built on the BLEU score, which quantifies the similarity between a candidate sequence and one or more reference sequences by the number of $n$-grams that the candidate and each of the reference strings share. For a candidate sequence $c$ and a set of reference sequences $R$, BLEU is the brevity-penalized geometric mean of the modified $n$-gram precisions $p_n(c, R)$ (the fraction of $n$-grams in $c$ that also occur in $R$, where each $n$-gram is credited at most as many times as it appears in any single reference) taken over orders $n = 1, \dots, n_{\max}$:
-    \begin{equation}
-        \text{BLEU}(c, R) = \mathrm{BP}\cdot\exp\!\Big(\textstyle\sum_{n=1}^{n_{\max}} w_n \log p_n(c, R)\Big),
-    \end{equation}
-    with weights $w_n$ summing to one and a brevity penalty $\mathrm{BP} \le 1$ correcting for candidates shorter than their references. Given a set of generations $G = \{g_1, \dots, g_k\}$, self-BLEU treats each generation in turn as the candidate and the remainder as its references, and averages the resulting scores:
-    \begin{equation}
-        \text{self-BLEU}(G) = \frac{1}{k}\sum_{i=1}^{k} \text{BLEU}\big(g_i,\; G \setminus \{g_i\}\big).
-    \end{equation}
-    A high self-BLEU indicates strong mutual $n$-gram overlap among the generations and hence \emph{low} diversity, whereas a low value indicates dissimilar generations and hence \emph{high} diversity. We compute self-BLEU per target over the $k = 5$ generations of the stochastic pass, with $n_{\max}=4$ and uniform weights $w_n = \frac14$, on the decoder's token sequences with the boundary markers removed and with invalid generations included, and report its mean across targets. The two diversity scores are complementary: distinct-correct counts only useful variety, while self-BLEU characterizes the policy's diversity as a whole.
-    \subsection{Statistical conventions}\label{sec:stats_framework}
-    Given the size of our dataset, $4{,}000$ targets, statistical significance is easily achieved. Were we only to draw conclusions based on the significance of any given statistic, we would be painting a misleading picture about the true importance of the result. Therefore, throughout this chapter, all of our discussions will be centered around effect sizes and confidence interval bounds rather than p-values. Every confidence interval we report is a $95\%$ interval ($\alpha = 0.05$), produced in one of two ways according to the quantity it bounds. For sample statistics, we use the \emph{percentile bootstrap}: we resample the targets with replacement to the original sample size, recompute the statistic, repeat $10{,}000$ times under a fixed seed, and take the $2.5$th and $97.5$th percentiles of the resampled values as the interval. Such an interval expresses how far the reported number would move under a different draw of the validation dataset. For the coefficients of the logistic regression models used in the later experiments, we instead report a Wald interval from the model's robust standard error. \RStodo{Experiment~2 reports bootstrap intervals for its regression as well, with the quantities of each target held fixed; update this sentence.}
+    \subsubsection{Failure}\label{sec:exp1_failure}
+    \begin{RSnewblock}
+    An output that does not recover its target is either invalid, meaning that the generated string did not parse into a valid formula, or valid but not equivalent to the target, in which case we call it a \emph{valid miss}. We report the invalid rate of both passes, where for the sampling pass average over the share of invalid targets among the five draws. For the valid misses of the greedy pass, we report their number and their average semantic distance to the target. These measures are reported overall and for each target depth. The semantic distance statistic is read against the scale that the shuffled embeddings of Section~\ref{sec:exp1_ablation} provide. Finally, we opt not to report the average semantic distance statistic for valid misses of the sampling pass, since the two passes differ in which targets are considered valid misses, meaning that the statistic would range over different targets for each pass, making it incomparable.
+    \end{RSnewblock}
+    \RStodo{fig:exp1\_pass\_at\_k and fig:exp1\_greedy\_by\_depth are still placeholders in the results; they become the recovery and the failure figure set up here (labels kept for now).}
 
-    Throughout, the target formulae in the dataset act as the unit of analysis. Every quantity consisting of a comparison across conditions is matched on them: a contrast is formed within each target and only then aggregated, so that differences in the difficulty of individual targets cannot masquerade as differences between models. The same holds whenever a single target gives rise to multiple observations. This happens in the stochastic pass, whose five observations per target we aggregate into a single per-target value. We assume independence only across these clusters or groups, so that multiple observations on the same target aren't mistaken for independent evidence and the intervals aren't spuriously narrowed.
+    \subsubsection{Embedding ablation}\label{sec:exp1_ablation}
+    \begin{RSnewblock}
+    Under either way of generating, recovery is read as the decoder's response to the embedding of the target. The ablation sets this response against chance. We re-ran the greedy pass on the validation set with the embeddings shuffled, giving each target the embedding of another target through one seeded random permutation of the $4{,}000$ embeddings, and leaving every other part of the procedure untouched. As greedy decoding is deterministic, this ablated pass should return the outputs of the regular greedy pass, permuted across the targets. Its equivalence rate is the rate at which an output recovers a target it was not generated for, which can only happen when the decoder's output for a certain embedding misses its own target, since the targets are pairwise distinct on $\widehat\Sigma$. The mean distance of its valid misses is how far, on average, a valid output lies from a target it was not generated for, and so provides the reference scale against which the semantic distance of the valid misses of the conditioned greedy pass is read. Finally, the invalid rate of the shuffled pass should to equal that of the greedy pass by construction, since it should return the same outputs. We report all metric next to those of the conditioned greedy pass. 
+    \end{RSnewblock}
 
-    
-    
-    \subsection{Ablation study on the semantic embeddings}\label{sec:exp1_ablation}
-    To test whether the decoder's correctness is borne by the conditioning signal rather than by its weights alone, we re-ran the greedy pass on the validation dataset with the semantic embeddings corrupted, leaving every other part of the procedure untouched. The corruption took three forms, each removing a different facet of the information the embedding carries. All three act only on the conditioning input and only at generation time, on a model whose weights are frozen. Together with the deterministic nature of the generation process in the greedy pass, this makes each ablated output a clean function of the corrupted input.
-    
-    The first replaced the embedding with the \emph{zero vector}, which removes the target-specific conditioning signal entirely: the value projection of every cross-attention block then returns only its learned bias, a constant that is the same for every target, and the model generates outputs based only on the distribution induced by its weights. The zero vector is also the embedding that the covariance kernel gives every trivial formula, whose satisfaction vector on our trace sample is constant (Section~\ref{sec:rank}). A well calibrated model should recognize this and generate the same trivial formula each time.
-    
-    The second replaced each target's embedding with that of \emph{another, randomly assigned target}, i.e. we shuffled the order of the embeddings for all of the items in the dataset. This corruption supplies a valid embedding for each of the items in the dataset, but belonging to a different formula. Since greedy decoding is a deterministic function of the embedding, this pass should return the outputs of the regular greedy pass permuted across targets, and so reproduce its invalid rate. Since no two validation formulae share a satisfaction vector, it can recover a target only where the output for another target's embedding misses that target and lands exactly on this one, and its semantic distance should approach the average semantic distance between two formulae of our dataset. 
-    
-    The third replaced every embedding with the constant \emph{dataset-mean embedding}, assigning each target in the dataset the average embedding computed over all the embeddings in the dataset. If the mean embedding of this dataset happens to correspond to a class of formulae that the model is able to recover, we would see the model output the same formula in this class for each target in the dataset, would see an equivalence rate proportional to the number of times a formula in this class appears, and would see a semantic distance tending to the average distance between that class and the target formulae. Else, we should see either the same generation of a formula close in embedding to the mean embedding, or the same invalid generation for each item in the dataset.
-
-    
-    \RSnew{This ablation} serves two purposes. First, fitting the standard role of an ablation study, it is an attribution check: by corrupting the semantic embedding while leaving every other part of the generation procedure untouched, it isolates the contribution of the conditioning signal to the model's correctness. Second, the corrupted passes establish an empirical floor against which the conditioned results can be read. The shuffle corruption in particular acts as a permutation null, so that the gap between the model's conditioned rate and this floor isolates the share of correctness attributable to the embedding.
-
-    
-    \section{Experiment 1 --- Can the model recover specifications?} \label{sec:exp1_feasibility}
-    The first of our experiments answers the second of our research questions given in Section~\ref{sec:intro_rqs}: \textit{can a decoder recover the sampler's formulae from their embeddings, and does it find more than one syntactic form of a formula?} \RSnew{We report} the results from the two validation passes, as well as an ablation study in which we corrupted the semantic embeddings in several controlled ways to assess the model's reliance on this input. The latter acts as a sanity check on what constitutes the model's correctness. Between targets, the embedding is the only input that varies. Then, the ability to recover the \emph{specific} formula must come solely from that embedding. Corrupting it should collapse correctness toward what the model's weights alone can produce.
-
-    
     \subsection{Experiment 1 results}\label{sec:exp1_results}
-    \RSstale{The numbers in this section come from the earlier set of $18{,}455$ targets. Update them to the $4{,}000$-target validation dataset of Section~\ref{sec:model_validation}, on which the greedy equivalence rate is $37.4\%$ overall and $88.4\%$, $38.1\%$, $17.0\%$ and $6.1\%$ at depths $2$ to $5$, and the shuffle floor is $0.0\%$.}
+    \RSstale{The tables of this section are updated to the $4{,}000$-target validation dataset; the paragraphs still carry the numbers of the earlier set of $18{,}455$ targets.}
 
-    We report the results for the decoder on the held-out validation set, evaluated under the two passes of Section~\ref{sec:model_validation}. We structure this section around the two questions Experiment~1 poses, recovery and syntactic diversity, before turning to the ablation study.
+    We report the results for the decoder on the held-out validation set, evaluated under the two passes of Section~\ref{sec:model_validation}. We structure this section around the two questions Experiment~1 poses, recovery and syntactic diversity, before turning to the ablation study. \RSchange{one question now, recovery}
+
+    We report the results for the decoder on the held-out validation set, evaluated under the two passes of Section~\ref{sec:model_validation}. We structure this section around the two questions Experiment~1 poses, recovery and syntactic diversity, before turning to the ablation study. \RSchange{one question now, recovery; the sampling pass is now described in Section~\ref{sec:exp1_design}, not in Section~\ref{sec:model_validation}}
     
     \subsubsection{Recovery under greedy decoding}
     Under greedy decoding the base model recovered an equivalent formula for $60.3\%$ of targets, at an average semantic distance of $0.033$ (i.e. with an average agreement of $96.7\%$ with the target's satisfaction vector), and produced an invalid formula string for only $0.55\%$ of targets. The average depth of the generated formula was $3.41$. See Table~\ref{tab:exp1_results_overall} for a comprehensive overview of the results.
     
     \begin{table}[ht]
         \centering
-        \caption{Aggregate validation results over the $4{,}000$ validation targets, with $95\%$ bootstrap confidence intervals. Semantic distance counts an invalid generation at the maximal distance $1$; the distance of valid misses is the mean over the $2{,}264$ greedy generations that parsed but were not equivalent to their target. Generated depth is the mean over valid generations. \textup{pass}@$1$ is the per-sample equivalence rate of the sampling pass, and distinct-correct over solved targets is computed on the $1{,}865$ targets recovered at least once.}
+        \caption{Aggregate validation results over the $4{,}000$ validation targets, with $95\%$ bootstrap confidence intervals. The distance of valid misses is the mean over the $2{,}264$ greedy generations that parsed but were not equivalent to their target. \textup{pass}@$1$ is the per-sample equivalence rate of the sampling pass\RSdel{, and distinct-correct over solved targets is computed on the $1{,}865$ targets recovered at least once}.}
         \label{tab:exp1_results_overall}
         \begin{tabular}{lcc}
             \toprule
@@ -1258,9 +1236,7 @@
             \multicolumn{3}{l}{\emph{Greedy pass}} \\
             \quad Equivalence rate                  & $0.374$ & $[0.359,\ 0.389]$ \\
             \quad Invalid rate                      & $0.0600$ & $[0.0525,\ 0.0673]$ \\
-            \quad Mean semantic distance            & $0.093$ & $[0.085,\ 0.101]$ \\
             \quad Mean distance of valid misses     & $0.059$ & $[0.054,\ 0.063]$ \\
-            \quad Mean generated depth              & $3.59$ & $[3.55,\ 3.63]$ \\
             \addlinespace
             \multicolumn{3}{l}{\emph{Sampling pass}} \\
             \quad Equivalence rate (pass@$1$)       & $0.288$ & $[0.277,\ 0.300]$ \\
@@ -1269,11 +1245,9 @@
             \quad pass@$4$                          & $0.445$ & $[0.430,\ 0.460]$ \\
             \quad pass@$5$                          & $0.466$ & $[0.451,\ 0.482]$ \\
             \quad Invalid rate                      & $0.0050$ & $[0.0040,\ 0.0060]$ \\
-            \quad Mean semantic distance            & $0.054$ & $[0.052,\ 0.057]$ \\
-            \quad Mean generated depth              & $3.82$ & $[3.79,\ 3.85]$ \\
-            \quad Distinct-correct (all targets)    & $0.845$ & $[0.811,\ 0.880]$ \\
-            \quad Distinct-correct (solved targets) & $1.81$ & $[1.77,\ 1.86]$ \\
-            \quad Self-BLEU                         & $0.701$ & $[0.697,\ 0.705]$ \\
+            \quad \RSdel{Distinct-correct (all targets)}    & $0.845$ & $[0.811,\ 0.880]$ \\
+            \quad \RSdel{Distinct-correct (solved targets)} & $1.81$ & $[1.77,\ 1.86]$ \\
+            \quad \RSdel{Self-BLEU}                         & $0.701$ & $[0.697,\ 0.705]$ \\
             \bottomrule
         \end{tabular}
     \end{table}
@@ -1288,13 +1262,13 @@
         \centering
         % TODO: insert per-depth greedy recovery plot (equivalence rate, mean semantic distance, invalid rate vs target depth)
         \includegraphics[width=\linewidth]{Figures/PLACEHOLDER_exp1_greedy_by_depth.png}
-        \caption{Greedy-pass recovery by target depth: equivalence rate, mean semantic distance, and invalid rate of the decoder, with $95\%$ bootstrap confidence intervals.}
+        \caption{Greedy-pass recovery by target depth: equivalence rate, mean distance of the valid misses, and invalid rate of the decoder, with $95\%$ bootstrap confidence intervals.}
         \label{fig:exp1_greedy_by_depth}
     \end{figure}
 
     \begin{table}[ht]
         \centering
-        \caption{Per-depth validation results over the $4{,}000$ validation targets, $1{,}000$ per depth. Entries are point estimates; $95\%$ bootstrap confidence intervals for the overall column are given in Table~\ref{tab:exp1_results_overall}. Rates and distances are proportions. Semantic distance counts an invalid generation at distance $1$, and the distance of valid misses is taken over the greedy generations that parsed but were not equivalent to their target, whose number is given beneath it. Generated depth is over valid generations. The sampling-pass equivalence rate is the per-sample mean over the five draws, equal to \textup{pass}@$1$.}
+        \caption{Per-depth validation results over the $4{,}000$ validation targets, $1{,}000$ per depth. Entries are point estimates; $95\%$ bootstrap confidence intervals for the overall column are given in Table~\ref{tab:exp1_results_overall}. Rates and distances are proportions. The distance of valid misses is taken over the greedy generations that parsed but were not equivalent to their target, whose number is given beneath it. The sampling-pass equivalence rate is the per-sample mean over the five draws, equal to \textup{pass}@$1$.}
         \label{tab:exp1_results_by_depth}
         \begin{tabular}{lrrrrr}
             \toprule
@@ -1307,33 +1281,30 @@
             \multicolumn{6}{l}{\emph{Greedy pass}} \\
             \quad Equivalence rate               & $0.374$ & $0.884$ & $0.381$ & $0.170$ & $0.061$ \\
             \quad Invalid rate                   & $0.0600$ & $0.0020$ & $0.0510$ & $0.0710$ & $0.1160$ \\
-            \quad Mean semantic distance         & $0.093$ & $0.012$ & $0.074$ & $0.112$ & $0.174$ \\
             \quad Mean distance of valid misses  & $0.059$ & $0.089$ & $0.040$ & $0.054$ & $0.071$ \\
             \quad\quad Valid misses ($n$)        & $2{,}264$ & $114$ & $568$ & $759$ & $823$ \\
-            \quad Mean generated depth           & $3.59$ & $2.10$ & $3.66$ & $4.27$ & $4.47$ \\
             \addlinespace
             \multicolumn{6}{l}{\emph{Sampling pass}} \\
             \quad Equivalence rate (pass@$1$)    & $0.288$ & $0.753$ & $0.248$ & $0.111$ & $0.039$ \\
             \quad pass@$5$                       & $0.466$ & $0.957$ & $0.535$ & $0.252$ & $0.121$ \\
             \quad Invalid rate                   & $0.0050$ & $0.0016$ & $0.0050$ & $0.0064$ & $0.0068$ \\
-            \quad Mean semantic distance         & $0.054$ & $0.021$ & $0.046$ & $0.067$ & $0.084$ \\
-            \quad Mean generated depth           & $3.82$ & $2.48$ & $3.91$ & $4.35$ & $4.54$ \\
-            \quad Distinct-correct (all targets)    & $0.845$ & $1.677$ & $1.025$ & $0.490$ & $0.187$ \\
-            \quad Distinct-correct (solved targets) & $1.81$ & $1.75$ & $1.92$ & $1.94$ & $1.55$ \\
-            \quad Self-BLEU                      & $0.701$ & $0.841$ & $0.669$ & $0.653$ & $0.642$ \\
+            \quad \RSdel{Distinct-correct (all targets)}    & $0.845$ & $1.677$ & $1.025$ & $0.490$ & $0.187$ \\
+            \quad \RSdel{Distinct-correct (solved targets)} & $1.81$ & $1.75$ & $1.92$ & $1.94$ & $1.55$ \\
+            \quad \RSdel{Self-BLEU}                      & $0.701$ & $0.841$ & $0.669$ & $0.653$ & $0.642$ \\
             \bottomrule
         \end{tabular}
     \end{table}
     
-    Looking at the average depth of the generated formulae, an interesting pattern appears. The mean generated depth was $3.41$ against a target mean of $3.46$, and per depth the model generated deeper than the target at depth~$2$ ($2.75$) and shallower at depth~$5$ ($4.23$), regressing to the mean of the dataset at each depth. Figure~\ref{fig:exp1_generated_depth} plots generated against target depth. 
+    \RScut{Looking at the average depth of the generated formulae, an interesting pattern appears. The mean generated depth was $3.41$ against a target mean of $3.46$, and per depth the model generated deeper than the target at depth~$2$ ($2.75$) and shallower at depth~$5$ ($4.23$), regressing to the mean of the dataset at each depth. Figure~\ref{fig:exp1_generated_depth} plots generated against target depth.}
     
-    \begin{figure}[ht]
-        \centering
-        % TODO: insert generated-depth-vs-target-depth plot (greedy)
-        \includegraphics[width=\linewidth]{Figures/PLACEHOLDER_exp1_generated_depth.png}
-        \caption{Mean depth of the valid generations against target depth under greedy decoding, with $95\%$ bootstrap confidence intervals; the diagonal marks exact depth agreement.}
-        \label{fig:exp1_generated_depth}
-    \end{figure}
+    \RScut{Figure fig:exp1\_generated\_depth, the mean generated depth against target depth under greedy decoding, cut together with the paragraph above; its environment is commented out below.}
+    % \begin{figure}[ht]
+    % \centering
+    % % TODO: insert generated-depth-vs-target-depth plot (greedy)
+    % \includegraphics[width=\linewidth]{Figures/PLACEHOLDER_exp1_generated_depth.png}
+    % \caption{Mean generated depth against target depth under greedy decoding, with $95\%$ bootstrap confidence intervals; the diagonal marks exact depth agreement.}
+    % \label{fig:exp1_generated_depth}
+    % \end{figure}
     
     \subsubsection{Recovery under sampling}
     Per sequence drawn, the model was less accurate under the sampling regime than under the greedy regime. The mean per-sample equivalence rate was $48.2\%$, below the greedy $60.3\%$. Looking at all five generated sequences, we see that the model was able to recover a correct formula among them more often than the greedily generated sequence alone, with a $71.6\%$ of having at least one correct formula in five draws. Figure~\ref{fig:exp1_pass_at_k} shows the pass@$k$ curve rising from $\mathrm{pass}@1 = 0.482$ to $\mathrm{pass}@5 = 0.716$. The mean semantic distance over the sampled generations was correspondingly higher than the greedy value, $0.044$ against $0.033$, while the invalid rate among the sampled sequences dropped to $0.22\%$ from the $0.55\%$ for greedily generated sequences. The average generated depth among all sampled sequences was higher, sitting at $3.63$ compared to $3.41$.
@@ -1348,16 +1319,20 @@
         \label{fig:exp1_pass_at_k}
     \end{figure}
     
-    \subsubsection{Discovery of multiple syntactic forms}
+    \begin{RSdelblock}
+    \RSchange{dropped with the analysis of distinct syntactic forms (decision of 2026-11-27): this subsubsection and its figure}
+
+    \textbf{[Subsubsection] Discovery of multiple syntactic forms}
     Beyond whether a correct form was found, we ask specifically how many \emph{distinct} correct forms the model produced. Across all targets the base model emitted on average $1.97$ distinct semantically-correct forms of the target formula. Restricted to the $13{,}206$ targets for which it found at least one, this rose to $2.76$ distinct forms. Syntactic diversity of the sampled generations, measured by self-BLEU, was $0.600$ in aggregate and fell with depth. The numbers $0.669$ at depth $2$, $0.616$ at depth $3$, $0.610$ at depth $4$, and $0.669$ at depth $5$ indicate that the model's generations grew more varied as targets became more complex. Figure~\ref{fig:exp1_discovery} reports both quantities by depth.
     
     \begin{figure}[ht]
         \centering
         % TODO: insert per-depth plot of distinct-correct count and Self-BLEU vs target depth
         \includegraphics[width=\linewidth]{Figures/PLACEHOLDER_exp1_discovery_by_depth.png}
-        \caption{Multiple-form discovery by target depth: mean distinct-correct count and Self-BLEU of the sampled generations, with $95\%$ bootstrap confidence intervals.}
+        \caption{\RSdel{Multiple-form discovery by target depth: mean distinct-correct count and Self-BLEU of the sampled generations, with $95\%$ bootstrap confidence intervals.}}
         \label{fig:exp1_discovery}
     \end{figure}
+    \end{RSdelblock}
     
     \subsubsection{Embedding ablation}
     The ablation fixes the floor against which the conditioned rate is read, and the floor is essentially zero. Under all three corruptions the greedy equivalence rate collapsed from the conditioned $60.3\%$ to almost zero: $0.0\%$ under the zero and mean embeddings and $0.04\%$ ($8$ of $18{,}455$ targets) under the shuffle. Table~\ref{tab:exp1_ablation} collects the three floors alongside the conditioned pass.
@@ -1366,16 +1341,16 @@
     
     \begin{table}[ht]
         \centering
-        \caption{Greedy-pass metrics under the conditioned input and the three embedding corruptions, over the $4{,}000$ validation targets. Values are point estimates. Semantic distance counts an invalid generation at distance $1$, so that the two constant embeddings, under which every generation was invalid, sit at $1$ by this convention. The $95\%$ bootstrap interval of the shuffled distance is $[0.504,\ 0.519]$.}
+        \caption{Greedy-pass metrics under the conditioned input and the three embedding corruptions, over the $4{,}000$ validation targets. The distance is the mean over the valid misses; the shuffle recovers no target, so that all its valid outputs are misses. Under the zero and mean embeddings no generation was valid, so that no distance is defined. \RStodo{Intervals (decision of 2026-11-30): the conditioned row takes those of Table~\ref{tab:exp1_results_overall}; for the shuffle, the equivalence rate is given as a count ($0$ of $4{,}000$), the invalid rate equals the conditioned one by construction, and the distance takes the interval of the analysis rerun in the cleanup pass (local check: $[0.474,\ 0.487]$); the zero and mean rows get none.}}
         \label{tab:exp1_ablation}
         \begin{tabular}{lccc}
             \toprule
-            Condition & Equivalence rate & Invalid rate & Mean semantic distance \\
+            Condition & Equivalence rate & Invalid rate & Mean distance of valid misses \\
             \midrule
-            Conditioned (greedy) & $0.374$ & $0.060$ & $0.093$ \\
-            Zero embedding       & $0.000$ & $1.000$ & $1.000$ \\
-            Mean embedding       & $0.000$ & $1.000$ & $1.000$ \\
-            Shuffled embedding   & $0.000$ & $0.060$ & $0.511$ \\
+            Conditioned (greedy) & $0.374$ & $0.060$ & $0.059$ \\
+            Zero embedding       & $0.000$ & $1.000$ & --- \\
+            Mean embedding       & $0.000$ & $1.000$ & --- \\
+            Shuffled embedding   & $0.000$ & $0.060$ & $0.480$ \\
             \bottomrule
         \end{tabular}
     \end{table}
@@ -1383,15 +1358,32 @@
     \subsection{Experiment 1 discussion}\label{sec:exp1_discussion}
     \RStodo{Rewrite for the $4{,}000$-target numbers and the settled framing. The first paragraph presents the decoder as a specification mining tool, which is now motivation only (Section~\ref{sec:intro_motivation}). Read the results as evidence on whether the representation can be inverted, and revisit the ``strong outcome'' reading once the numbers are updated.}
 
+    \begin{RSplan}
+    Moved from Model training (2026-11-30): the choice of selection criterion. Model training keeps only the choice, its reason, and that the other measures were monitored only.
+    \begin{itemize}
+        \item Checkpoints were selected by the evaluation cross-entropy. Selecting by the equivalence rate would have kept other checkpoints. Best epoch per stage on the evaluation sets (cross-entropy / maximum equivalence rate): stage~$1$: $51$/$51$; stage~$2$: $15$/$23$; stage~$3$: $8$/$13$; stage~$4$: $9$/$16$.
+        \item A different final model follows from the first divergence, at stage~$2$. The stages after it cannot be observed, since they would have started from other weights.
+        \item Early stopping on the cross-entropy ended each stage $10$ epochs past its minimum, so the best epoch under another criterion could lie beyond the epochs that were run.
+        \item The invalid rate alone is no usable criterion: its stage-$1$ minimum is epoch~$1$, at an equivalence rate of $0$.
+        \item The semantic distance as a candidate criterion, with its difficulties, which are also why it is not in the training curves: every mean of it is taken over a subset of the targets that changes between epochs.
+        \begin{itemize}
+            \item Over the valid misses (minima at epochs $37$/$23$/$13$/$9$), the set shrinks as recovery improves, so that a recovery can raise the mean. At stage~$1$, the minimum of $0.091$ lies at epoch~$37$, at an equivalence rate of $0.812$, against $0.130$ at the restored epoch~$51$, at $0.876$.
+            \item Over the valid outputs (minima at epochs $44$/$23$/$13$/$9$), the set is fixed only while no output is invalid. That holds at stages~$1$ and~$2$, but from epoch~$3$ on the invalid rate moves between $0$ and $6\%$ at stage~$3$ and between $2.0\%$ and $15.7\%$ at stage~$4$, whose minimum falls at epoch~$9$, the epoch with $7.95\%$ invalid outputs.
+        \end{itemize}
+        \item Whether another criterion would have recovered more is not established. The evaluation set hints at it (stage~$4$: $0.2605$ at epoch~$16$ against $0.2430$ at epoch~$9$), but those checkpoints were never run on the validation set.
+        \item Source: \texttt{models/CE/final/stage*/logs/metrics\_history.jsonl}. Both distance means follow exactly from the logged values, which score an invalid output as $1$ and a recovered one as $0$.
+    \end{itemize}
+    \end{RSplan}
+
     The results of this experiment establish the feasibility of the main goal of this thesis, the creation of a specification mining tool that takes an explainable, covariance-based kernel embedding of the semantics of a formula against a set of anchor formulae, and returns a formula that matches (or at least often comes closes to) the target's temporal behavior. Conditioned on the covariance-kernel embedding alone, the base model recovered an equivalent formula for $60.3\%$ of the non-trivial targets, produced an invalid string for only $0.55\%$ of them, and generated formulae that disagreed with their targets, on average, on just $3.3\%$ of the sampled traces. This last number acquires its meaning from the scale the ablation provides: under a randomly reassigned embedding the model's generations sat at the natural null distance of $0.475$ from their targets, so conditioning pulled the outputs roughly fourteen times closer than chance pairing. To our knowledge these results are the first demonstration that a decoder-only transformer with cross-attention can invert an anchor-based embedding of LTL semantics, and we read them as a strong outcome for this architecture, with the scope qualifications taken up at the end of this section.
 
     That this competence is borne by the conditioning signal rather than by the decoder's weights is confirmed by the ablation, and the confirmation should be given its proper, modest weight. The embedding is the only input that distinguishes one target from another, so destroying it must extinguish target-specific competence; the collapse of the equivalence rate to zero under the constant embeddings, and to the $0.04\%$ chance rate under reassignment, is the expected outcome rather than a finding in its own right. What the ablation contributes is hygiene and scale: it closes off the reading on which the reported rate is an artefact of a prior over the output language, and its shuffle floor supplies the null distance against which the conditioned distance is read. The form the collapse took is nonetheless worth noting. Under every corruption the model continued to emit well-formed formulae, under the constant embeddings the same fixed formula each time, which separates what the model knows about LTL syntax from what the embedding tells it about the target: corrupting the signal removed the latter and left the former untouched.
     
     The manner in which the model fails is as informative as the rate at which it succeeds. Across the depth range the equivalence rate fell steeply, from $86.0\%$ to $35.0\%$, while the mean semantic distance rose only from $0.013$ to $0.061$. The divergence between the two is a property of the binary criterion, which counts any disagreement, however small, as failure, and the misses confirm that small disagreements are the typical case: the $7{,}222$ greedy generations that parsed but were not equivalent to their target sat at a mean distance of $0.069$ ($95\%$ CI $[0.066,\ 0.072]$) --- agreement on roughly $93\%$ of the trace sample --- and even among depth-$5$ misses at only $0.081$. The model's errors are thus overwhelmingly near-misses rather than collapses: as targets grow more complex, exact recovery becomes rarer, but generation does not degrade into noise. The invalid rate completes this picture. At $0.55\%$ under greedy decoding and $0.22\%$ under sampling, syntactic well-formedness is essentially solved, and the difficulty of the task resides almost entirely in semantic placement rather than in producing parseable output.
     
-    The sampling pass shows that the policy knows more than its mode reveals. Per drawn sample the model was less accurate than under greedy decoding, as is expected when sampling away from the argmax, but the five samples jointly contained a correct formula for $71.6\%$ of targets, $11.3$ percentage points above the greedy rate, and among the targets it solved at all the model produced on average $2.76$ syntactically distinct correct forms. Correct formulae therefore sit in regions of the policy's support that greedy decoding never visits, and the policy frequently stores several correct syntaxes for the same semantics, which answers the second question this experiment posed. The falling self-BLEU across depth should be read with more care: sample diversity rises exactly where correctness falls, so part of that diversity reflects uncertainty rather than useful variety, and the multiple-form claim rests on the distinct-correct count, which registers only the variety that is correct. Read against the two modes of use sketched in Section~\ref{sec:model_validation}, the base model is markedly better as a proposer of candidate shortlists, covering $71.6\%$ of targets, than as a single-answer oracle, covering $60.3\%$.
+    The sampling pass shows that the policy knows more than its mode reveals. Per drawn sample the model was less accurate than under greedy decoding, as is expected when sampling away from the argmax, but the five samples jointly contained a correct formula for $71.6\%$ of targets, $11.3$ percentage points above the greedy rate\RSdel{, and among the targets it solved at all the model produced on average $2.76$ syntactically distinct correct forms}. Correct formulae therefore sit in regions of the policy's support that greedy decoding never visits\RSdel{, and the policy frequently stores several correct syntaxes for the same semantics, which answers the second question this experiment posed}. \RSchange{``never visits'' is not shown by the two rates: it needs the per-target comparison of the greedy and the sampled outcomes} \RSdel{The falling self-BLEU across depth should be read with more care: sample diversity rises exactly where correctness falls, so part of that diversity reflects uncertainty rather than useful variety, and the multiple-form claim rests on the distinct-correct count, which registers only the variety that is correct. Read against the two modes of use sketched in Section~\ref{sec:model_validation}, the base model is markedly better as a proposer of candidate shortlists, covering $71.6\%$ of targets, than as a single-answer oracle, covering $60.3\%$.} \RSchange{the use-mode framing goes: the two passes are read as the two senses of recovery, with no further justification}
     
-    The shape of the generated formulae carries a further, independent trace of the conditioning. The mean generated depth of $3.41$ sits at the mean depth of the validation targets ($3.46$) and well below that of the final training stage, whose formulae average depth $4.09$ with over half at depth $5$. Had the decoder fallen back on its training distribution, its unconditioned tendency would have run toward deep formulae; instead its output depth tracked the targets, rising monotonically with target depth while compressing the range, overshooting the shallowest targets and undershooting the deepest. The same mode-level preference appears between the passes: sampled generations ran deeper ($3.63$) than greedy ones ($3.41$), indicating that the greedy mode favours shorter, shallower strings than the policy's average. We record this compression as a descriptive observation and do not pursue it further in this work.
+    \RScut{The shape of the generated formulae carries a further, independent trace of the conditioning. The mean generated depth of $3.41$ sits at the mean depth of the validation targets ($3.46$) and well below that of the final training stage, whose formulae average depth $4.09$ with over half at depth $5$. Had the decoder fallen back on its training distribution, its unconditioned tendency would have run toward deep formulae; instead its output depth tracked the targets, rising monotonically with target depth while compressing the range, overshooting the shallowest targets and undershooting the deepest. The same mode-level preference appears between the passes: sampled generations ran deeper ($3.63$) than greedy ones ($3.41$), indicating that the greedy mode favours shorter, shallower strings than the policy's average. We record this compression as a descriptive observation and do not pursue it further in this work.}
     
     These results hold within a stated scope, and we make no claims beyond it. All validation formulae lie within the training depth range, so, as set out in Section~\ref{sec:model_validation}, recovery here means generalization to unseen formulae within depths $2$ through $5$, and the steep decline inside that range gives no ground for optimism about extrapolation beyond it. Correctness, moreover, is equivalence over the sampled trace set $\widehat\Sigma$ under the synthetic mixture $\mathcal{T}$ of Section~\ref{sec:trace_sampling_details}: that distribution was designed for metric utility rather than fidelity to any real system, and both the embedding geometry and the equivalence judgments are relative to it. What the experiment leaves unexplained is the failure mass itself. Greedy decoding left $39.7\%$ of targets unrecovered, and the depth gradient shows that these failures are not scattered at random through the validation set; but depth is a proxy rather than a mechanism --- a deeper formula is at once longer, richer in operators, and semantically more intricate --- so the gradient predicts failure without explaining it. Experiment~2 takes up precisely this question: whether the base model's failures are identifiable in finer terms, by the logical operators a target contains or by the geometry of its embedding, with depth held as a control rather than offered as an explanation.
 
@@ -1569,6 +1561,7 @@
         \item Validation lies within the training depth range (Section~\ref{sec:model_validation}).
         \item The readings of Experiment~2 rest on assumptions A1 to A3 (Section~\ref{sec:diag_design}).
         \item The attribution of a miss rests on the one output that greedy decoding returned for the target.
+        \item The hyperparameter search is inconsistent with the rest of our design in one respect: Phase~B scored each trial at the epoch at which early stopping halted it, five epochs past its best, whereas Phases~A and~C and the training run judged every run by its best epoch. By best epoch, trial~$14$ (dropout $0.15$, weight decay $0.0113$; $0.0561$) would have led, and the selected trial~$16$ ($0.0585$) ranks seventh; Phase~C would have run either way. The gap of $0.0024$ is smaller than the $0.0035$ by which retraining the selected configuration changed its stage-$1$ cross-entropy (Section~\ref{sec:curriculum_pretraining}, Appendix~\ref{app:hpo}).
     \end{itemize}
     \end{RSplan}
 
@@ -1722,47 +1715,65 @@ s
 
     [INSERT FULL TABLE FOR REFERENCE DIFFERENCES HERE!]
 
-\section{Experiment 1 Appendix}
+\section{Model Training and Validation Appendix}
     \subsection{Hyperparameter search sweeps}\label{app:hpo}
-    The base-model hyperparameters were fixed by the three-phase search of Section~\ref{sec:curriculum_pretraining}, conducted on the first curriculum stage and selecting on the evaluation cross-entropy. This appendix reports the sweeps summarized in Table~\ref{tab:hpo_summary}. Every run used four \textsc{H100} GPUs, an effective batch size of $1024$, one epoch of warmup, and early stopping; each reported value is the run's best on the stage-1 evaluation set.
+    The model's hyperparameters were fixed by the three-phase search of Section~\ref{sec:curriculum_pretraining}, conducted on the first curriculum stage and selecting on the evaluation cross-entropy. This appendix reports the sweeps summarized in Table~\ref{tab:hpo_summary}. Every run used four \textsc{H100} GPUs, an effective batch size of $1024$, one epoch of warmup, and early stopping, with a patience of $10$ epochs in Phases~A and~C and of $5$ epochs in Phase~B. \RSnew{Phase~B ran through the \textsc{Optuna} (version \href{https://github.com/optuna/optuna/tree/v4.8.0}{4.8.0}) integration for the \textsc{Transformers} library.} In Phases~A and~C each reported value is the run's best over its epochs on the stage-1 evaluation set, so that the two values of a run may come from different epochs.
     
-    Table~\ref{tab:hpo_lr_grid} gives the two learning-rate sweeps, Phase~A at the default regularization and Phase~C at the Phase-B optimum. A peak of $10^{-4}$ minimizes both the cross-entropy and the semantic distance under \emph{either} regularization, so the learning-rate choice is not an artefact of the other two hyperparameters. Phase~B (Table~\ref{tab:hpo_phase_b}) searched dropout and weight decay at this learning rate over $20$ trials, with the default configuration enqueued as the first trial to serve as an in-protocol baseline; its best trial lowered the objective from $0.0644$ to $0.0585$, which triggered the Phase-C re-sweep.
+    \begin{RSnewblock}
+    Table~\ref{tab:hpo_lr_grid} gives the two learning-rate sweeps, Phase~A at the default regularization and Phase~C at the Phase-B optimum. In both, a peak of $10^{-4}$ gave the lowest cross-entropy, on which it was selected. Phase~B (Table~\ref{tab:hpo_phase_b}) searched dropout and weight decay at this learning rate over $20$ trials, with the default configuration enqueued as the first trial to serve as an in-protocol baseline. Its best trial, at a dropout of $0.15$ and a weight decay of $0.0154$, lowered the objective, the evaluation cross-entropy at the epoch at which early stopping halted the trial, from $0.0644$ to $0.0585$, and since it both improved on and differed from the baseline, it triggered Phase~C. The selected configuration reached a stage-$1$ evaluation cross-entropy of $0.0545$ in the search, and of $0.0510$ when it was retrained from a fresh initialization as the first curriculum stage.
+    \end{RSnewblock}
 
     \begin{table}[ht]
         \centering
-        \caption{Phase~A and Phase~C learning-rate sweeps over the same six-point grid, at the default regularization (dropout $0.1$, weight decay $0.01$) and at the Phase-B optimum (dropout $0.15$, weight decay $0.0154$) respectively. Best in each block in bold; $10^{-4}$ wins on both metrics under both settings.}
+        \caption{Phase~A and Phase~C learning-rate sweeps over the same six-point grid, at the default regularization (dropout $0.1$, weight decay $0.01$) and at the Phase-B optimum (dropout $0.15$, weight decay $0.0154$) respectively. Each value is the run's lowest evaluation cross-entropy over its epochs; the lowest in each column is in bold.}
         \label{tab:hpo_lr_grid}
+        \begin{tabular}{lcc}
+            \toprule
+            Peak learning rate & Phase~A (default reg.) & Phase~C (tuned reg.) \\
+            \midrule
+            $10^{-5}$        & $0.1015$          & $0.1099$ \\
+            $5\times10^{-5}$ & $0.0624$          & $0.0555$ \\
+            $10^{-4}$        & $\mathbf{0.0570}$ & $\mathbf{0.0545}$ \\
+            $5\times10^{-4}$ & $0.0694$          & $0.0960$ \\
+            $10^{-3}$        & $0.1910$          & $0.3334$ \\
+            $5\times10^{-3}$ & $0.8995$          & $0.8397$ \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \begin{table}[ht]
+        \centering
+        \caption{Phase~B --- Optuna search over dropout and weight decay at peak learning rate $10^{-4}$, $20$ trials under an early-stopping patience of $5$ epochs. Each trial's objective was its evaluation cross-entropy at the epoch at which early stopping halted it (final), the value that the \textsc{Transformers}--\textsc{Optuna} integration reports; the value at its best epoch is given alongside. Trial~$0$ is the enqueued default baseline, and trial~$16$ was selected.}
+        \label{tab:hpo_phase_b}
         \begin{tabular}{lcccc}
             \toprule
-            & \multicolumn{2}{c}{Phase~A (default reg.)} & \multicolumn{2}{c}{Phase~C (tuned reg.)} \\
-            \cmidrule(lr){2-3}\cmidrule(lr){4-5}
-            Peak learning rate & eval CE & sem.\ dist. & eval CE & sem.\ dist. \\
+            Trial & Dropout & Weight decay & Best eval.\ CE (epoch) & Final eval.\ CE (epoch) \\
             \midrule
-            $10^{-5}$        & $0.1015$          & $0.0326$          & $0.1099$          & $0.0464$ \\
-            $5\times10^{-5}$ & $0.0624$          & $0.0198$          & $0.0555$          & $0.0168$ \\
-            $10^{-4}$        & $\mathbf{0.0570}$ & $\mathbf{0.0142}$ & $\mathbf{0.0545}$ & $\mathbf{0.0165}$ \\
-            $5\times10^{-4}$ & $0.0694$          & $0.0209$          & $0.0960$          & $0.0351$ \\
-            $10^{-3}$        & $0.1910$          & $0.0785$          & $0.3334$          & $0.1225$ \\
-            $5\times10^{-3}$ & $0.8995$          & $0.2826$          & $0.8397$          & $0.2419$ \\
+            $0$ (baseline)     & $0.10$ & $0.0100$ & $0.0596$ ($32$) & $0.0644$ ($37$) \\
+            $1$                & $0.00$ & $0.0053$ & $0.0687$ ($21$) & $0.0878$ ($26$) \\
+            $2$                & $0.00$ & $0.0093$ & $0.0633$ ($31$) & $0.0661$ ($36$) \\
+            $3$                & $0.00$ & $0.0067$ & $0.0666$ ($31$) & $0.0822$ ($36$) \\
+            $4$                & $0.10$ & $0.0169$ & $0.0562$ ($29$) & $0.0645$ ($34$) \\
+            $5$                & $0.20$ & $0.0161$ & $0.0599$ ($36$) & $0.0672$ ($41$) \\
+            $6$                & $0.00$ & $0.0060$ & $0.0689$ ($20$) & $0.0732$ ($25$) \\
+            $7$                & $0.00$ & $0.0091$ & $0.0632$ ($29$) & $0.0689$ ($34$) \\
+            $8$                & $0.05$ & $0.0185$ & $0.0616$ ($26$) & $0.0684$ ($31$) \\
+            $9$                & $0.15$ & $0.0128$ & $0.0578$ ($42$) & $0.0632$ ($47$) \\
+            $10$               & $0.20$ & $0.0139$ & $0.0613$ ($31$) & $0.0631$ ($36$) \\
+            $11$               & $0.20$ & $0.0133$ & $0.0562$ ($40$) & $0.0587$ ($45$) \\
+            $12$               & $0.20$ & $0.0135$ & $0.0587$ ($35$) & $0.0588$ ($40$) \\
+            $13$               & $0.15$ & $0.0145$ & $0.0562$ ($29$) & $0.0706$ ($34$) \\
+            $14$               & $0.15$ & $0.0113$ & $0.0561$ ($39$) & $0.0591$ ($44$) \\
+            $15$               & $0.20$ & $0.0195$ & $0.0570$ ($40$) & $0.0596$ ($45$) \\
+            $16$ (selected)    & $0.15$ & $0.0154$ & $0.0585$ ($44$) & $\mathbf{0.0585}$ ($49$) \\
+            $17$               & $0.15$ & $0.0161$ & $0.0615$ ($33$) & $0.0695$ ($38$) \\
+            $18$               & $0.15$ & $0.0116$ & $0.0602$ ($29$) & $0.0696$ ($34$) \\
+            $19$               & $0.10$ & $0.0148$ & $0.0606$ ($29$) & $0.0701$ ($34$) \\
             \bottomrule
         \end{tabular}
     \end{table}
 
-    \begin{table}[ht]
-        \centering
-        \caption{Phase~B --- Optuna search over dropout and weight decay at peak learning rate $10^{-4}$, $20$ trials. The enqueued default baseline (trial~0) and the selected best (trial~16) are shown; the best both improved on and differed from the baseline, triggering Phase~C.}
-        \label{tab:hpo_phase_b}
-        \begin{tabular}{clcc}
-            \toprule
-            Trial No. & Dropout & Weight decay & Eval.\ cross-entropy \\
-            \midrule
-            $0$ (baseline) & $0.10$ & $0.0100$ & $0.0644$ \\
-            $16$ (best)    & $0.15$ & $0.0154$ & $\mathbf{0.0585}$ \\
-            \bottomrule
-        \end{tabular}
-    \end{table}
-
-    \subsection{Curriculum pretraining configuration}
+    \subsection{Curriculum training configuration}
     
     \begin{table}[h!]
     \centering
@@ -1774,12 +1785,13 @@ s
         \midrule
         Optimizer & AdamW (fused) \\
         \quad $(\beta_1, \beta_2, \varepsilon)$ & $(0.9,\ 0.999,\ 10^{-8})$ \\
+        \quad \RSnew{State} & \RSnew{reset at the start of every stage} \\
         Activation function & GELU (new) \\
         Weight decay & $0.0154$ \\
         Attention/embedding/residual dropout & $0.15$ \\
         Gradient clipping (max norm) & $1.0$ \\
         Peak learning rate & $10^{-4}$ (reset each stage) \\
-        Learning-rate scheduler & linear decay within stage \\
+        Learning-rate scheduler & linear decay towards $0$ over the $100$-epoch maximum \\
         Warmup & $1$ epoch (ratio $1/100$) \\
         Per-device batch size & $256$ \\
         Gradient accumulation steps & $1$ \\
@@ -1796,5 +1808,30 @@ s
     \end{tabular}
     \end{table}
 
+
+    \subsection{Validation records}\label{app:validation_records}
+    \RSnew{Table~\ref{tab:validation_record_schema} lists the fields recorded for every output of the validation passes (Section~\ref{sec:model_validation}).}
+
+    \begin{table}[ht]
+        \centering
+        \caption{Fields recorded for each generation.}
+        \label{tab:validation_record_schema}
+        \begin{tabular}{l l p{7.4cm}}
+            \toprule
+            Field & Pass & Description \\
+            \midrule
+            \texttt{formula\_id}                & both    & index of the target in the validation set and the key to which every record is tied \\
+            \texttt{k\_idx}                     & sampling & index $0,\dots,K{-}1$ of the draw among a target's $K$ samples \\
+            \texttt{target\_depth}              & both    & AST depth of the target formula \\
+            \texttt{target\_formula\_str}       & greedy  & canonical string of the target formula \\
+            \texttt{generated\_formula\_str}    & both    & string decoded from the generated sequence \\
+            \texttt{generated\_depth}           & both    & depth of the generated AST if valid; \texttt{null} when it fails to parse \\
+            \texttt{token\_ids}                 & both    & exact token sequence emitted by the decoder (boundary markers kept, trailing padding removed) \\
+            \texttt{is\_invalid}                & both    & indicates the generated string does not parse to a well-formed formula \\
+            \texttt{is\_semantic\_equivalent}   & both    & indicates that generation and target agree on every trace in $\widehat\Sigma$ \\
+            \texttt{semantic\_distance}         & both    & normalized Hamming distance between the two satisfaction vectors over $\widehat\Sigma$; \RSnew{$1$ for an invalid generation} \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
 
 \end{document}
