@@ -1012,7 +1012,7 @@
     \begin{figure}[ht]
         \centering
         \RSfigure{Two panels. Histogram of $\ell_i/\frac rN$ for the traces, one of all traces and one split for the first process and for the second, overlaid, with counts on a logarithmic axis and the even share marked at $1$}
-        \caption{Leverage of the traces relative to the even share $\frac rN$, for the $350{,}000$ traces of the first process and the $149{,}998$ traces of the second, with counts on a logarithmic axis. The vertical line marks the even share. The traces of the second process reach further from it on both sides.}
+        \caption{Leverage of the traces relative to the even share $\frac rN$, with counts on a logarithmic axis, for all $500{,}000$ traces (left) and, overlaid, for the $350{,}000$ traces of the first process and the $149{,}998$ traces of the second (right). The vertical line marks the even share. The traces of the second process reach further from it on both sides.}
         \label{fig:geom_leverage}
     \end{figure}
 
@@ -1196,159 +1196,71 @@
     \begin{equation}\label{eq:pass_at_k}
         \mathrm{pass@}k \;:=\; \mathbb{E}_{\phi}\!\left[\, 1 - \frac{\binom{n - c_\phi}{k}}{\binom{n}{k}} \,\right],
     \end{equation}
-    with, in our case, $n = 5$, for $k = 1, \dots, 5$. Thus, pass@$1$ is the per-draw equivalence rate, and pass@$5$ the share of targets with at least one equivalent generated formula. Both the equivalence rate and pass@$k$ are reported overall and for each target depth. The two ways of generating are compared by setting pass@$k$ against the greedy equivalence rate.
+    with, in our case, $n = 5$, for $k = 1, \dots, 5$. Thus, pass@$1$ is the per-draw equivalence rate, and pass@$5$ the share of targets with at least one equivalent generated formula. The equivalence rate is reported overall and for each target depth. The two ways of generating are compared only overall, by setting pass@$k$ against the greedy equivalence rate.
     \end{RSnewblock}
 
     \subsubsection{Failure}\label{sec:exp1_failure}
     \begin{RSnewblock}
-    An output that does not recover its target is either invalid, meaning that the generated string did not parse into a valid formula, or valid but not equivalent to the target, in which case we call it a \emph{valid miss}. We report the invalid rate of both passes, where for the sampling pass average over the share of invalid targets among the five draws. For the valid misses of the greedy pass, we report their number and their average semantic distance to the target. These measures are reported overall and for each target depth. The semantic distance statistic is read against the scale that the shuffled embeddings of Section~\ref{sec:exp1_ablation} provide. Finally, we opt not to report the average semantic distance statistic for valid misses of the sampling pass, since the two passes differ in which targets are considered valid misses, meaning that the statistic would range over different targets for each pass, making it incomparable.
+    An output that does not recover its target is either invalid, meaning that the generated string did not parse into a valid formula, or valid but not equivalent to the target, in which case we call it a \emph{valid miss}. We report the invalid rate of the greedy pass and, for its valid misses, their number and their average semantic distance to the target. These measures are reported overall and for each target depth. The semantic distance statistic is read against the scale that the shuffled embeddings of Section~\ref{sec:exp1_ablation} provide.
     \end{RSnewblock}
-    \RStodo{fig:exp1\_pass\_at\_k and fig:exp1\_greedy\_by\_depth are still placeholders in the results; they become the recovery and the failure figure set up here (labels kept for now).}
+    \RStodo{fig:exp1\_pass\_at\_k and fig:exp1\_greedy\_by\_depth are the recovery and the failure figure of the results; their images are still placeholders (labels kept for now).}
 
     \subsubsection{Embedding ablation}\label{sec:exp1_ablation}
     \begin{RSnewblock}
-    Under either way of generating, recovery is read as the decoder's response to the embedding of the target. The ablation sets this response against chance. We re-ran the greedy pass on the validation set with the embeddings shuffled, giving each target the embedding of another target through one seeded random permutation of the $4{,}000$ embeddings, and leaving every other part of the procedure untouched. As greedy decoding is deterministic, this ablated pass should return the outputs of the regular greedy pass, permuted across the targets. Its equivalence rate is the rate at which an output recovers a target it was not generated for, which can only happen when the decoder's output for a certain embedding misses its own target, since the targets are pairwise distinct on $\widehat\Sigma$. The mean distance of its valid misses is how far, on average, a valid output lies from a target it was not generated for, and so provides the reference scale against which the semantic distance of the valid misses of the conditioned greedy pass is read. Finally, the invalid rate of the shuffled pass should to equal that of the greedy pass by construction, since it should return the same outputs. We report all metric next to those of the conditioned greedy pass. 
+    Under either way of generating, recovery is read as the decoder's response to the embedding of the target. The ablation sets this response against chance. We re-ran the greedy pass on the validation set with the embeddings shuffled, giving each target the embedding of another target through one seeded random permutation of the $4{,}000$ embeddings, and leaving every other part of the procedure untouched. As greedy decoding is deterministic, this ablated pass should return the outputs of the regular greedy pass, permuted across the targets. Its equivalence rate is the rate at which an output recovers a target it was not generated for, which can only happen when the decoder's output for a certain embedding misses its own target, since the targets are pairwise distinct on $\widehat\Sigma$. Taken over the targets whose greedy output was a valid miss, so that both passes are compared on the same targets, the mean distance of its valid misses is how far, on average, a valid output lies from such a target when it was generated for another target, and so provides the reference scale against which the semantic distance of the valid misses of the conditioned greedy pass is read. Finally, the invalid rate of the shuffled pass should to equal that of the greedy pass by construction, since it should return the same outputs. We report all metric next to those of the conditioned greedy pass. 
     \end{RSnewblock}
 
     \subsection{Experiment 1 results}\label{sec:exp1_results}
-    \RSstale{The tables of this section are updated to the $4{,}000$-target validation dataset; the paragraphs still carry the numbers of the earlier set of $18{,}455$ targets.}
+    % Numbers: analysis/exp1/{overall,by_depth,pass_at_k}.csv (2026-07-28, checked against the records on 2026-11-30), and for the shuffle the records in validation/ce_base_ablation_shuffle. Intervals appear only in the figures and their captions, except the shuffle's, which has no figure. Earlier versions of this section: main.patched.before_resultsdraft.tex (the plan), main.patched.before_figureplan.tex (the first draft) and main.patched.before_figuresplit.tex (two two-panel figures).
+    \subsubsection{Recovery}\label{sec:exp1_res_recovery}
+    \begin{RSnewblock}
+    The equivalence rate of the greedy pass was $0.374$ and fell with the depth of the target, from $0.884$ at depth~$2$ to $0.381$, $0.170$ and $0.061$ at depths~$3$, $4$ and~$5$ (Figure~\ref{fig:exp1_equivalence_by_depth}). With the embeddings shuffled, recovery by chance was $0$ of $4{,}000$: no output recovered a target it was not generated for.
+    \end{RSnewblock}
 
-    We report the results for the decoder on the held-out validation set, evaluated under the two passes of Section~\ref{sec:model_validation}. We structure this section around the two questions Experiment~1 poses, recovery and syntactic diversity, before turning to the ablation study. \RSchange{one question now, recovery}
-
-    We report the results for the decoder on the held-out validation set, evaluated under the two passes of Section~\ref{sec:model_validation}. We structure this section around the two questions Experiment~1 poses, recovery and syntactic diversity, before turning to the ablation study. \RSchange{one question now, recovery; the sampling pass is now described in Section~\ref{sec:exp1_design}, not in Section~\ref{sec:model_validation}}
-    
-    \subsubsection{Recovery under greedy decoding}
-    Under greedy decoding the base model recovered an equivalent formula for $60.3\%$ of targets, at an average semantic distance of $0.033$ (i.e. with an average agreement of $96.7\%$ with the target's satisfaction vector), and produced an invalid formula string for only $0.55\%$ of targets. The average depth of the generated formula was $3.41$. See Table~\ref{tab:exp1_results_overall} for a comprehensive overview of the results.
-    
-    \begin{table}[ht]
-        \centering
-        \caption{Aggregate validation results over the $4{,}000$ validation targets, with $95\%$ bootstrap confidence intervals. The distance of valid misses is the mean over the $2{,}264$ greedy generations that parsed but were not equivalent to their target. \textup{pass}@$1$ is the per-sample equivalence rate of the sampling pass\RSdel{, and distinct-correct over solved targets is computed on the $1{,}865$ targets recovered at least once}.}
-        \label{tab:exp1_results_overall}
-        \begin{tabular}{lcc}
-            \toprule
-            Metric & Value & $95\%$ CI \\
-            \midrule
-            \multicolumn{3}{l}{\emph{Greedy pass}} \\
-            \quad Equivalence rate                  & $0.374$ & $[0.359,\ 0.389]$ \\
-            \quad Invalid rate                      & $0.0600$ & $[0.0525,\ 0.0673]$ \\
-            \quad Mean distance of valid misses     & $0.059$ & $[0.054,\ 0.063]$ \\
-            \addlinespace
-            \multicolumn{3}{l}{\emph{Sampling pass}} \\
-            \quad Equivalence rate (pass@$1$)       & $0.288$ & $[0.277,\ 0.300]$ \\
-            \quad pass@$2$                          & $0.372$ & $[0.359,\ 0.386]$ \\
-            \quad pass@$3$                          & $0.416$ & $[0.402,\ 0.431]$ \\
-            \quad pass@$4$                          & $0.445$ & $[0.430,\ 0.460]$ \\
-            \quad pass@$5$                          & $0.466$ & $[0.451,\ 0.482]$ \\
-            \quad Invalid rate                      & $0.0050$ & $[0.0040,\ 0.0060]$ \\
-            \quad \RSdel{Distinct-correct (all targets)}    & $0.845$ & $[0.811,\ 0.880]$ \\
-            \quad \RSdel{Distinct-correct (solved targets)} & $1.81$ & $[1.77,\ 1.86]$ \\
-            \quad \RSdel{Self-BLEU}                         & $0.701$ & $[0.697,\ 0.705]$ \\
-            \bottomrule
-        \end{tabular}
-    \end{table}
-
-
-    Broken down by depth of the target formula, the success rate of the recovery declined monotonically with complexity. The equivalence rate fell from $86.0\%$ at depth~$2$ to $67.0\%$, $50.9\%$, and $35.0\%$ at depths $3$, $4$, and $5$. The rise in mean semantic distance over the target depths was considerably less steep than the decline in equivalence rate. Mean semantic distance rose only from $0.013$ to $0.061$ across the same range, meaning that even at the hardest depth the average generation still matched roughly $94\%$ of the target's satisfaction behavior. Invalidity remained low throughout, with $0.46\%$ at depth $2$, $0.38\%$ at depth $3$, $0.42\%$ at depth $4$, and $0.95\%$ at depth $4$. Table~\ref{tab:exp1_results_by_depth} gives an extensive list of the results and Figure~\ref{fig:exp1_greedy_by_depth} visualizes the movement of these metrics broken down per-depth.
-
-    \NEW{Restricting attention to the incorrect but valid generated sequences isolates how far off the model was when it failed. The $7{,}222$ greedy incorrect formulae sat at a mean semantic distance of $0.069$ ($95\%$ CI $[0.066,\ 0.072]$), corresponding to agreement with the target on roughly $93\%$ of the sampled traces. This distance remained within a narrow band across target depths, ranging from $0.050$ at depth $3$ to $0.081$ at depth $5$.}
-
-    
     \begin{figure}[ht]
         \centering
-        % TODO: insert per-depth greedy recovery plot (equivalence rate, mean semantic distance, invalid rate vs target depth)
-        \includegraphics[width=\linewidth]{Figures/PLACEHOLDER_exp1_greedy_by_depth.png}
-        \caption{Greedy-pass recovery by target depth: equivalence rate, mean distance of the valid misses, and invalid rate of the decoder, with $95\%$ bootstrap confidence intervals.}
-        \label{fig:exp1_greedy_by_depth}
+        % TODO: x = target depth 2-5: the greedy equivalence rate, points joined by a line, error bars at the points; its overall value as a dashed horizontal line with a shaded band.
+        \includegraphics[width=0.7\linewidth]{Figures/PLACEHOLDER_exp1_equivalence_by_depth.png}
+        \caption{The equivalence rate of the greedy pass at each target depth; the dashed line marks its value over all targets. Error bars and the shaded band are $95\%$ bootstrap intervals: $[0.864,\ 0.904]$, $[0.351,\ 0.411]$, $[0.147,\ 0.194]$ and $[0.047,\ 0.076]$ at depths~$2$ to~$5$, and $[0.359,\ 0.389]$ overall.\RStodo{the overall interval changes with the depth-stratified bootstrap of the cleanup rerun}}
+        \label{fig:exp1_equivalence_by_depth}
     \end{figure}
 
-    \begin{table}[ht]
-        \centering
-        \caption{Per-depth validation results over the $4{,}000$ validation targets, $1{,}000$ per depth. Entries are point estimates; $95\%$ bootstrap confidence intervals for the overall column are given in Table~\ref{tab:exp1_results_overall}. Rates and distances are proportions. The distance of valid misses is taken over the greedy generations that parsed but were not equivalent to their target, whose number is given beneath it. The sampling-pass equivalence rate is the per-sample mean over the five draws, equal to \textup{pass}@$1$.}
-        \label{tab:exp1_results_by_depth}
-        \begin{tabular}{lrrrrr}
-            \toprule
-            & \multicolumn{5}{c}{Target depth} \\
-            \cmidrule(l){2-6}
-            Metric & Overall & $2$ & $3$ & $4$ & $5$ \\
-            \midrule
-            Targets ($n$) & $4{,}000$ & $1{,}000$ & $1{,}000$ & $1{,}000$ & $1{,}000$ \\
-            \addlinespace
-            \multicolumn{6}{l}{\emph{Greedy pass}} \\
-            \quad Equivalence rate               & $0.374$ & $0.884$ & $0.381$ & $0.170$ & $0.061$ \\
-            \quad Invalid rate                   & $0.0600$ & $0.0020$ & $0.0510$ & $0.0710$ & $0.1160$ \\
-            \quad Mean distance of valid misses  & $0.059$ & $0.089$ & $0.040$ & $0.054$ & $0.071$ \\
-            \quad\quad Valid misses ($n$)        & $2{,}264$ & $114$ & $568$ & $759$ & $823$ \\
-            \addlinespace
-            \multicolumn{6}{l}{\emph{Sampling pass}} \\
-            \quad Equivalence rate (pass@$1$)    & $0.288$ & $0.753$ & $0.248$ & $0.111$ & $0.039$ \\
-            \quad pass@$5$                       & $0.466$ & $0.957$ & $0.535$ & $0.252$ & $0.121$ \\
-            \quad Invalid rate                   & $0.0050$ & $0.0016$ & $0.0050$ & $0.0064$ & $0.0068$ \\
-            \quad \RSdel{Distinct-correct (all targets)}    & $0.845$ & $1.677$ & $1.025$ & $0.490$ & $0.187$ \\
-            \quad \RSdel{Distinct-correct (solved targets)} & $1.81$ & $1.75$ & $1.92$ & $1.94$ & $1.55$ \\
-            \quad \RSdel{Self-BLEU}                      & $0.701$ & $0.841$ & $0.669$ & $0.653$ & $0.642$ \\
-            \bottomrule
-        \end{tabular}
-    \end{table}
-    
-    \RScut{Looking at the average depth of the generated formulae, an interesting pattern appears. The mean generated depth was $3.41$ against a target mean of $3.46$, and per depth the model generated deeper than the target at depth~$2$ ($2.75$) and shallower at depth~$5$ ($4.23$), regressing to the mean of the dataset at each depth. Figure~\ref{fig:exp1_generated_depth} plots generated against target depth.}
-    
-    \RScut{Figure fig:exp1\_generated\_depth, the mean generated depth against target depth under greedy decoding, cut together with the paragraph above; its environment is commented out below.}
-    % \begin{figure}[ht]
-    % \centering
-    % % TODO: insert generated-depth-vs-target-depth plot (greedy)
-    % \includegraphics[width=\linewidth]{Figures/PLACEHOLDER_exp1_generated_depth.png}
-    % \caption{Mean generated depth against target depth under greedy decoding, with $95\%$ bootstrap confidence intervals; the diagonal marks exact depth agreement.}
-    % \label{fig:exp1_generated_depth}
-    % \end{figure}
-    
-    \subsubsection{Recovery under sampling}
-    Per sequence drawn, the model was less accurate under the sampling regime than under the greedy regime. The mean per-sample equivalence rate was $48.2\%$, below the greedy $60.3\%$. Looking at all five generated sequences, we see that the model was able to recover a correct formula among them more often than the greedily generated sequence alone, with a $71.6\%$ of having at least one correct formula in five draws. Figure~\ref{fig:exp1_pass_at_k} shows the pass@$k$ curve rising from $\mathrm{pass}@1 = 0.482$ to $\mathrm{pass}@5 = 0.716$. The mean semantic distance over the sampled generations was correspondingly higher than the greedy value, $0.044$ against $0.033$, while the invalid rate among the sampled sequences dropped to $0.22\%$ from the $0.55\%$ for greedily generated sequences. The average generated depth among all sampled sequences was higher, sitting at $3.63$ compared to $3.41$.
+    \begin{RSnewblock}
+    A single draw recovered its target less often than the greedily decoded formula, as expected, given that pass@$1$ was $0.288$, against the greedy $0.374$ (Figure~\ref{fig:exp1_pass_at_k}). When increasing the number of sampled formulae to two, the sampled pass contained at least one recovery at about the same rate as the greedy pass, with pass@$2$ at $0.372$. For pass@$3$, pass@$4$, and pass@$5$ this was $0.416$, $0.445$, and $0.466$ respectively.
+    \end{RSnewblock}
 
-    Broken down by depth, the metrics for the sampling pass follow much the same trend as for the greedy pass, rising or falling gradually with as the complexity of the formulae increases. 
-    
     \begin{figure}[ht]
         \centering
-        % TODO: insert pass@k curve (k = 1..5) with greedy equivalence rate marked for reference
-        \includegraphics[width=0.8\linewidth]{Figures/PLACEHOLDER_exp1_pass_at_k.png}
-        \caption{Unbiased pass@$k$ of the decoder over $k = 1, \dots, 5$ sampled generations per target, with $95\%$ bootstrap confidence intervals. The dashed line marks the greedy equivalence rate.}
+        % TODO: x = k = 1..5: pass@k over all targets, points joined by a line, error bars at the points; the overall greedy equivalence rate as a dashed horizontal line with a shaded band.
+        \includegraphics[width=0.7\linewidth]{Figures/PLACEHOLDER_exp1_pass_at_k.png}
+        \caption{The pass@$k$ of the sampling pass over all targets, for $k = 1, \dots, 5$; the dashed line marks the equivalence rate of the greedy pass over all targets. Error bars and the shaded band are $95\%$ bootstrap intervals: $[0.277,\ 0.300]$, $[0.359,\ 0.386]$, $[0.402,\ 0.431]$, $[0.430,\ 0.460]$ and $[0.451,\ 0.482]$ for $k = 1, \dots, 5$, and $[0.359,\ 0.389]$ for the greedy rate.\RStodo{these intervals change with the depth-stratified bootstrap of the cleanup rerun}}
         \label{fig:exp1_pass_at_k}
     \end{figure}
-    
-    \begin{RSdelblock}
-    \RSchange{dropped with the analysis of distinct syntactic forms (decision of 2026-11-27): this subsubsection and its figure}
 
-    \textbf{[Subsubsection] Discovery of multiple syntactic forms}
-    Beyond whether a correct form was found, we ask specifically how many \emph{distinct} correct forms the model produced. Across all targets the base model emitted on average $1.97$ distinct semantically-correct forms of the target formula. Restricted to the $13{,}206$ targets for which it found at least one, this rose to $2.76$ distinct forms. Syntactic diversity of the sampled generations, measured by self-BLEU, was $0.600$ in aggregate and fell with depth. The numbers $0.669$ at depth $2$, $0.616$ at depth $3$, $0.610$ at depth $4$, and $0.669$ at depth $5$ indicate that the model's generations grew more varied as targets became more complex. Figure~\ref{fig:exp1_discovery} reports both quantities by depth.
-    
+    \subsubsection{Failure}\label{sec:exp1_res_failure}
+    \begin{RSnewblock}
+    The greedy pass produced an invalid output for $0.060$ of the targets, $240$ of the $4{,}000$, and its invalid rate rose with depth, from $0.002$ at depth~$2$ to $0.051$, $0.071$ and $0.116$ at depths~$3$ to~$5$ (Figure~\ref{fig:exp1_invalid_by_depth}). As expected, the shuffled pass returned exactly the outputs of the greedy pass, permuted across the targets, and with them the same number of $240$ invalid outputs.
+    \end{RSnewblock}
+
     \begin{figure}[ht]
         \centering
-        % TODO: insert per-depth plot of distinct-correct count and Self-BLEU vs target depth
-        \includegraphics[width=\linewidth]{Figures/PLACEHOLDER_exp1_discovery_by_depth.png}
-        \caption{\RSdel{Multiple-form discovery by target depth: mean distinct-correct count and Self-BLEU of the sampled generations, with $95\%$ bootstrap confidence intervals.}}
-        \label{fig:exp1_discovery}
+        % TODO: x = target depth 2-5: the greedy invalid rate, points joined by a line, error bars at the points; its overall value as a dashed horizontal line with a shaded band.
+        \includegraphics[width=0.7\linewidth]{Figures/PLACEHOLDER_exp1_invalid_by_depth.png}
+        \caption{The invalid rate of the greedy pass at each target depth; the dashed line marks its value over all targets. Error bars and the shaded band are $95\%$ bootstrap intervals: $[0.000,\ 0.005]$, $[0.038,\ 0.065]$, $[0.056,\ 0.087]$ and $[0.096,\ 0.136]$ at depths~$2$ to~$5$, and $[0.053,\ 0.067]$ overall.\RStodo{the overall interval changes with the depth-stratified bootstrap of the cleanup rerun}}
+        \label{fig:exp1_invalid_by_depth}
     \end{figure}
-    \end{RSdelblock}
-    
-    \subsubsection{Embedding ablation}
-    The ablation fixes the floor against which the conditioned rate is read, and the floor is essentially zero. Under all three corruptions the greedy equivalence rate collapsed from the conditioned $60.3\%$ to almost zero: $0.0\%$ under the zero and mean embeddings and $0.04\%$ ($8$ of $18{,}455$ targets) under the shuffle. Table~\ref{tab:exp1_ablation} collects the three floors alongside the conditioned pass.
-    
-    The three corruptions failed in distinct ways. Both the zero and the mean embedding drove the invalid rate to exactly $0\%$: stripped of a discriminating signal, the decoder fell back on a single fixed but well-formed formula that matched no target formulae in the dataset. Specifically, the constant mean embedding decoded to a valid formula sitting at a mean semantic distance of $0.399$. The shuffle instead supplied a valid but mismatched embedding and accordingly produced valid formulae at the same $0.55\%$ invalid rate as the conditioned pass. It recovered a correct target only at a $0.04\%$ chance rate, where the reassigned embedding happened to belong to an equivalent formula. Its mean semantic distance, $0.475$, is the average distance between a given target and any formula in the dataset, representing the natural null value.
-    
-    \begin{table}[ht]
+
+    \begin{RSnewblock}
+    The $2{,}264$ valid misses of the greedy pass lay at a mean semantic distance of $0.059$ from their targets, disagreeing with them on about $6\%$ of the traces on average. By depth, the mean distance of the greedy valid misses was $0.089$, $0.040$, $0.054$ and $0.071$ at depths~$2$ to~$5$ (Figure~\ref{fig:exp1_valid_miss_distance}). We should be careful not to compare these numbers across depths, since each ranges over the set of valid misses at its own depth, consisting of $114$ of the $1{,}000$ targets at depth~$2$ against $823$ at depth~$5$. Which targets entered the calculation for each depth depends on which targets the decoder recovered and which it failed to produce a valid formula for at that depth, so a difference between two depths can reflect a difference in the targets that were missed rather than in how far the decoder missed them. Turning finally to the ablation, on the $2{,}121$ targets for which both passes produced a valid miss, the outputs of the shuffled pass lay at a mean distance of $0.489$ ($95\%$ CI $[0.480,\ 0.498]$)\RStodo{local check; the cleanup rerun supplies the interval} against $0.059$ for the greedy pass, a mean distance about eight times as large.
+    \end{RSnewblock}
+
+    \begin{figure}[ht]
         \centering
-        \caption{Greedy-pass metrics under the conditioned input and the three embedding corruptions, over the $4{,}000$ validation targets. The distance is the mean over the valid misses; the shuffle recovers no target, so that all its valid outputs are misses. Under the zero and mean embeddings no generation was valid, so that no distance is defined. \RStodo{Intervals (decision of 2026-11-30): the conditioned row takes those of Table~\ref{tab:exp1_results_overall}; for the shuffle, the equivalence rate is given as a count ($0$ of $4{,}000$), the invalid rate equals the conditioned one by construction, and the distance takes the interval of the analysis rerun in the cleanup pass (local check: $[0.474,\ 0.487]$); the zero and mean rows get none.}}
-        \label{tab:exp1_ablation}
-        \begin{tabular}{lccc}
-            \toprule
-            Condition & Equivalence rate & Invalid rate & Mean distance of valid misses \\
-            \midrule
-            Conditioned (greedy) & $0.374$ & $0.060$ & $0.059$ \\
-            Zero embedding       & $0.000$ & $1.000$ & --- \\
-            Mean embedding       & $0.000$ & $1.000$ & --- \\
-            Shuffled embedding   & $0.000$ & $0.060$ & $0.480$ \\
-            \bottomrule
-        \end{tabular}
-    \end{table}
+        % TODO: bars, never a line: the mean distance of the greedy valid misses at depths 2-5 and, set apart, over all valid misses; error bars; n above each bar (114, 568, 759, 823; 2,264). The shuffle's 0.489 (paired: the 2,121 targets on which both passes produced a valid miss) stays in the text.
+        \includegraphics[width=0.7\linewidth]{Figures/PLACEHOLDER_exp1_valid_miss_distance.png}
+        \caption{The mean semantic distance of the valid misses of the greedy pass at each target depth and over all of them, with their number above each bar. Error bars are $95\%$ bootstrap intervals: $[0.072,\ 0.108]$, $[0.034,\ 0.046]$, $[0.048,\ 0.061]$ and $[0.062,\ 0.080]$ at depths~$2$ to~$5$, and $[0.054,\ 0.063]$ overall.\RStodo{the overall interval changes with the depth-stratified bootstrap of the cleanup rerun}}
+        \label{fig:exp1_valid_miss_distance}
+    \end{figure}
 
     \subsection{Experiment 1 discussion}\label{sec:exp1_discussion}
     \RStodo{Rewrite for the $4{,}000$-target numbers and the settled framing. The first paragraph presents the decoder as a specification mining tool, which is now motivation only (Section~\ref{sec:intro_motivation}). Read the results as evidence on whether the representation can be inverted, and revisit the ``strong outcome'' reading once the numbers are updated.}
