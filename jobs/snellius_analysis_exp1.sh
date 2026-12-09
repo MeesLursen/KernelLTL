@@ -11,15 +11,16 @@
 set -euo pipefail
 
 # ============================================================================
-# Experiment 1 post-hoc analysis: validation JSONLs -> statistical tables.
+# Experiment 1 analysis: validation records -> tables of estimates.
 #
 # CPU work only (run on a GPU partition, the only one available; the GPU is
-# not used): reads the per-generation records written by snellius_validate_models.sh
-# and snellius_validate_ablation.sh, emits tidy CSVs (point estimates + 95%
+# not used): reads the per-output records of the greedy and sampling passes
+# (snellius_validate_models.sh) and of the shuffled-embedding pass
+# (snellius_validate_ablation.sh), emits tidy CSVs (point estimates + 95%
 # percentile-bootstrap CIs) plus a manifest mapping thesis objects to files.
 # No plotting -- data-viz happens locally on the synced tables.
 #
-# Run AFTER the conditioned validation run and the three ablation runs.
+# Run AFTER the validation run and the shuffle ablation run.
 # ============================================================================
 
 PROJECT_DIR="/projects/prjs2029/KernelLTL"
@@ -29,7 +30,7 @@ VENV_DIR="$HOME_DIR/venv"
 VALIDATION_ROOT="$PROJECT_DIR/artifacts/validation"
 RUN_NAME="ce_base"                                   # conditioned run to analyse
 DATASET_DIR="$PROJECT_DIR/artifacts/datasets/validation"
-TOKENIZER_DIR="$PROJECT_DIR/artifacts/tokenizer"
+SHUFFLE_DATASET_DIR="$PROJECT_DIR/artifacts/datasets/validation_ablation_shuffle"
 OUTPUT_DIR="$PROJECT_DIR/artifacts/analysis/exp1"
 
 TOP_K=5
@@ -56,11 +57,9 @@ export PYTHONPATH="$HOME_DIR:${PYTHONPATH:-}"
 CMD=(
     python -u -m analysis.exp1.run_exp1
     --run-dir "$VALIDATION_ROOT/$RUN_NAME"
-    --ablation-dir "zero=$VALIDATION_ROOT/${RUN_NAME}_ablation_zero"
-    --ablation-dir "mean=$VALIDATION_ROOT/${RUN_NAME}_ablation_mean"
-    --ablation-dir "shuffle=$VALIDATION_ROOT/${RUN_NAME}_ablation_shuffle"
+    --shuffle-dir "$VALIDATION_ROOT/${RUN_NAME}_ablation_shuffle"
     --dataset-dir "$DATASET_DIR"
-    --tokenizer-dir "$TOKENIZER_DIR"
+    --shuffle-dataset-dir "$SHUFFLE_DATASET_DIR"
     --output-dir "$OUTPUT_DIR"
     --top-k "$TOP_K"
     --bootstrap-samples "$BOOTSTRAP_SAMPLES"

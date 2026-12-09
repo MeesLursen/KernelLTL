@@ -24,9 +24,8 @@ GREEDY_REQUIRED = {
 }
 
 TOPK_REQUIRED = {
-    "formula_id", "target_depth", "k_idx", "generated_formula_str",
-    "generated_depth", "is_invalid",
-    "is_semantic_equivalent", "semantic_distance", "token_ids",
+    "formula_id", "target_depth", "k_idx", "generated_depth", "is_invalid",
+    "is_semantic_equivalent", "semantic_distance",
 }
 
 
@@ -50,9 +49,8 @@ def read_jsonl(path: Path, required: set[str]) -> pd.DataFrame:
 def consistency_checks(df: pd.DataFrame, *, name: str) -> list[dict]:
     """Semantic invariants that hold by construction of the scoring.
 
-    Violations indicate a scoring bug (or, in ablation runs, exactly the kind
-    of inconsistency the run is meant to surface) -- they are counted, reported,
-    and treated as failures by the driver unless explicitly allowed.
+    Violations indicate a scoring bug; they are counted and reported, and the
+    drivers treat them as failures.
     """
     checks = []
 
@@ -101,32 +99,10 @@ def load_topk(run_dir: Path, *, expected_n: int | None, k: int) -> tuple[pd.Data
     return df, consistency_checks(df, name=f"{run_dir.name}/topk_flat")
 
 
-def read_dataset_size(dataset_dir: Path | None) -> int | None:
+def read_dataset_size(dataset_dir: Path) -> int:
     """Target count from the validation dataset's metadata.json (tensors untouched)."""
-    if dataset_dir is None:
-        return None
     meta = json.loads((Path(dataset_dir) / "metadata.json").read_text())
     return int(meta["size"])
-
-
-def read_special_ids(tokenizer_dir: Path, token_rows: pd.Series) -> tuple[int, int]:
-    """(bos_id, eos_id) from the saved tokenizer, checked against the stored trajectories.
-
-    The ids come from the project's own tokenizer class, so the analysis uses
-    exactly the mapping the model was trained and validated with. As a
-    consistency check, every stored sequence must start with BOS (``generate``
-    always emits it); EOS may be missing from length-capped sequences.
-    """
-    from tokenizer_pretrained_class import LTLTokenizer  # core module; imported only when needed
-
-    tokenizer = LTLTokenizer.from_pretrained(str(tokenizer_dir))
-    bos, eos = int(tokenizer.bos_token_id), int(tokenizer.eos_token_id)
-    firsts = token_rows.str[0]
-    if not (firsts == bos).all():
-        bad = firsts[firsts != bos]
-        raise ValueError(f"{len(bad)} stored sequences do not start with the tokenizer's BOS id {bos} "
-                         f"(e.g. {bad.unique()[:5]}) -- wrong --tokenizer-dir?")
-    return bos, eos
 
 
 def check_alignment(df: pd.DataFrame, dataset_dir: Path, *, name: str) -> None:
