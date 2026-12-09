@@ -63,7 +63,8 @@ def parse_args() -> argparse.Namespace:
 
 
 def load_metrics(model_dir: Path) -> dict[str, list[dict]]:
-    """Per stage, one row per epoch: train/eval cross-entropy, equivalence rate and invalid rate.
+    """Per stage, one row per epoch: train/eval cross-entropy, equivalence rate, invalid rate
+    and the logged mean semantic distance (plotted by ``logged_distance``, not here).
 
     Refuses files that hold more than one run (the logger appends, so a rerun
     into the same output dir would add a second run whose epoch counter restarts).
@@ -94,7 +95,8 @@ def load_metrics(model_dir: Path) -> dict[str, list[dict]]:
                     "train_loss": train[ep],
                     "eval_loss": evals[ep]["eval_loss"],
                     "sem_rate": evals[ep]["eval_semantic_equivalent_rate"],
-                    "inv_rate": evals[ep]["eval_invalid_rate"]}
+                    "inv_rate": evals[ep]["eval_invalid_rate"],
+                    "distance": evals[ep]["eval_semantic_distance"]}
                    for ep in sorted(train)]
     return out
 
