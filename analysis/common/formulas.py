@@ -39,7 +39,7 @@ def satisfaction(formula: Formula, traces: torch.Tensor, *, time_index: int = 0,
                  chunk: int | None = None) -> torch.Tensor:
     """Boolean satisfaction vector (N,) of the formula at ``time_index``, on traces' device."""
     if chunk is None or chunk >= traces.shape[0]:
-        return eval_traces_batch(formula, traces)[:, time_index]
+        return eval_traces_batch(formula, traces)[:, time_index].clone()     # a copy frees the (N, T) result
     out = torch.empty(traces.shape[0], dtype=torch.bool, device=traces.device)
     for s in range(0, traces.shape[0], chunk):
         out[s:s + chunk] = eval_traces_batch(formula, traces[s:s + chunk])[:, time_index]

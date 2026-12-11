@@ -12,11 +12,13 @@ set -euo pipefail
 
 # ============================================================================
 # Experiment 2, step 1 of 2: the representation quantities of every validation
-# target, of its 10 nearest validation neighbours, and of every greedy miss.
+# target, of its nearest training behaviours, and of every greedy miss.
 #
 # Uses the fixed objects of the geometry analysis as they are, so run it AFTER
-# jobs/snellius_analysis_geometry.sh. Most of the time goes into ~40k group
-# leverages (one eigenvalue problem each). Afterwards: jobs/snellius_analysis_exp2.sh.
+# jobs/snellius_analysis_geometry.sh. Most of the time goes into evaluating the
+# ~411k distinct behaviours of the stage-4 training set on the trace sample (the
+# set stores no satisfaction vectors), then into ~26k group leverages (one
+# eigenvalue problem each). Afterwards: jobs/snellius_analysis_exp2.sh.
 # ============================================================================
 
 PROJECT_DIR="/projects/prjs2029/KernelLTL"
@@ -26,10 +28,11 @@ VENV_DIR="$HOME_DIR/venv"
 KERNEL_DIR="$PROJECT_DIR/artifacts/kernel"
 GEOMETRY_DIR="$PROJECT_DIR/artifacts/analysis/geometry"
 DATASET_DIR="$PROJECT_DIR/artifacts/datasets/validation"
+TRAIN_DIR="$PROJECT_DIR/artifacts/datasets/stage4/train"
 RUN_DIR="$PROJECT_DIR/artifacts/validation/ce_base"
 OUTPUT_DIR="$PROJECT_DIR/artifacts/analysis/exp2/features"
 
-KS="1,5,10"            # neighbour counts; 10 is reported, 1 and 5 are the sensitivity check
+KS="1,5"               # neighbour counts; the single nearest is reported, 5 is the check
 
 echo "=============================================="
 echo "KernelLTL Experiment 2 features"
@@ -58,6 +61,7 @@ CMD=(
     --kernel-dir "$KERNEL_DIR"
     --geometry-dir "$GEOMETRY_DIR"
     --dataset-dir "$DATASET_DIR"
+    --train-dir "$TRAIN_DIR"
     --run-dir "$RUN_DIR"
     --output-dir "$OUTPUT_DIR"
     --ks "$KS"

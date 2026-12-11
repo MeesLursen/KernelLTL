@@ -48,7 +48,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from analysis.common.bootstrap import DEFAULT_B, DEFAULT_SEED, index_matrix, mean_ci
+from analysis.common.bootstrap import DEFAULT_B, DEFAULT_SEED, depth_slices, slice_estimate
 from analysis.common.load import check_alignment, load_greedy, load_topk, read_dataset_size
 from analysis.exp1.metrics import per_target
 
@@ -74,22 +74,6 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def slices(depth: np.ndarray, *, b: int, seed: int) -> dict:
-    """(positions, index matrix) per slice: each depth, then ``"all"``.
-
-    A depth's matrix indexes into the positions of that depth. The overall
-    matrix maps every depth's matrix to global positions and joins them, so
-    overall resample i is the union of the depth resamples i.
-    """
-    out: dict = {}
-    for d in sorted(set(depth.tolist())):
-        pos = np.flatnonzero(depth == d)
-        out[d] = (pos, index_matrix(len(pos), b=b, seed=seed + 100 * d))
-    out["all"] = (np.arange(len(depth)),
-                  np.concatenate([pos[idx] for pos, idx in out.values()], axis=1))
-    return out
-
-
 def estimate_rows(
     pt: pd.DataFrame,
     specs: list[tuple[str, str, str]],
@@ -100,13 +84,8 @@ def estimate_rows(
     group: str = "pass",
 ) -> list[dict]:
     """Estimate + 95% interval of each (group value, metric, column) on one slice."""
-    rows = []
-    for name, metric, col in specs:
-        est, lo, hi, n_eff = mean_ci(pt[col].to_numpy()[positions], idx)
-        rows.append({group: name, "metric": metric, "target_depth": depth,
-                     "estimate": est, "ci_lo": lo, "ci_hi": hi,
-                     "n_targets": len(positions), "n_effective": n_eff})
-    return rows
+    return [{group: name, "metric": metric, "target_depth": depth,
+             **slice_estimate(pt[col].to_numpy(), positions, idx)} for name, metric, col in specs]
 
 
 def shuffle_checks(
@@ -160,7 +139,7 @@ def main() -> None:
                               name=f"{args.shuffle_dir.name}/permutation")
 
     pt = per_target(greedy, topk, shuffle, k_max=k)
-    sl = slices(pt["target_depth"].to_numpy(), b=args.bootstrap_samples, seed=args.seed)
+    sl = depth_slices(pt["target_depth"].to_numpy(), b=args.bootstrap_samples, seed=args.seed)
     depths = [d for d in sl if d != "all"]
 
     # ---- per pass ----------------------------------------------------------- #

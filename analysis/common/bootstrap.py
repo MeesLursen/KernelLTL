@@ -3,8 +3,10 @@
 Targets are resampled with replacement to the original sample size, the
 statistic (a NaN-aware mean over per-target values) is recomputed, and the
 2.5th / 97.5th percentiles of the resampled values form the 95% interval.
-One index matrix is drawn per (run, slice) and reused across all metrics of
-that slice, so intervals within a table are computed on identical resamples.
+One index matrix is drawn per slice (``depth_slices``) and reused across all
+metrics of that slice, so intervals within a table are computed on identical
+resamples. An overall resample is depth-stratified: the design fixes the number
+of targets per depth.
 
 Conditional metrics (NaN-coded per-target values, e.g. distinct-correct over
 solved targets) condition *within* each resample via the NaN-aware mean, so
@@ -36,13 +38,32 @@ def index_matrix(n: int, *, b: int = DEFAULT_B, seed: int = DEFAULT_SEED) -> np.
     return rng.integers(0, n, size=(b, n), dtype=np.int64)
 
 
-def mean_ci(
+def depth_slices(depth: np.ndarray, *, b: int = DEFAULT_B, seed: int = DEFAULT_SEED) -> dict:
+    """(positions, index matrix) per slice: each depth, then ``"all"``.
+
+    A depth's matrix indexes into the positions of that depth. The overall
+    matrix maps every depth's matrix to global positions and joins them, so
+    overall resample i is the union of the depth resamples i.
+    """
+    out: dict = {}
+    for d in sorted(set(depth.tolist())):
+        pos = np.flatnonzero(depth == d)
+        out[d] = (pos, index_matrix(len(pos), b=b, seed=seed + 100 * d))
+    out["all"] = (np.arange(len(depth)),
+                  np.concatenate([pos[idx] for pos, idx in out.values()], axis=1))
+    return out
+
+
+def statistic_ci(
     values: np.ndarray,
     idx: np.ndarray,
     *,
+    statistic: Callable = np.nanmean,
     chunk: int = 1000,
 ) -> tuple[float, float, float, int]:
-    """(estimate, ci_lo, ci_hi, n_effective) for the NaN-aware mean of ``values``.
+    """(estimate, ci_lo, ci_hi, n_effective) for a NaN-aware statistic of ``values``.
+
+    ``statistic`` takes an ``axis`` argument, like ``np.nanmean`` and ``np.nanmedian``.
 
     ``n_effective`` is the number of non-NaN per-target values entering the
     point estimate. Chunked over resamples to bound memory.
@@ -51,7 +72,7 @@ def mean_ci(
     n_eff = int(np.sum(~np.isnan(values)))
     if n_eff == 0:
         return float("nan"), float("nan"), float("nan"), 0
-    est = float(np.nanmean(values))
+    est = float(statistic(values, axis=0))
 
     b = idx.shape[0]
     stats = np.empty(b, dtype=np.float64)
@@ -59,15 +80,27 @@ def mean_ci(
     # its statistic is NaN and nanpercentile below simply drops that resample.
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Mean of empty slice")
+        warnings.filterwarnings("ignore", message="All-NaN slice encountered")
         for start in range(0, b, chunk):
             block = values[idx[start:start + chunk]]      # (chunk, n)
-            stats[start:start + chunk] = np.nanmean(block, axis=1)
+            stats[start:start + chunk] = statistic(block, axis=1)
     lo, hi = np.nanpercentile(stats, [100 * ALPHA / 2, 100 * (1 - ALPHA / 2)])
     return est, float(lo), float(hi), n_eff
 
 
+def slice_estimate(values: np.ndarray, positions: np.ndarray, idx: np.ndarray, *,
+                   statistic: Callable = np.nanmean) -> dict:
+    """One metric on one slice of ``depth_slices``: its mean, or another statistic, and interval.
+
+    ``values`` holds one value per target, NaN where the metric does not exist for it.
+    """
+    est, lo, hi, n_eff = statistic_ci(np.asarray(values, dtype=np.float64)[positions], idx, statistic=statistic)
+    return {"estimate": est, "ci_lo": lo, "ci_hi": hi,
+            "n_targets": len(positions), "n_effective": n_eff}
+
+
 # --------------------------------------------------------------------------- #
-# General statistics (added for the geometry analysis and Experiment 2)
+# General statistics
 # --------------------------------------------------------------------------- #
 
 def percentile_ci(replicates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

@@ -1,19 +1,26 @@
 """Experiment 2, step 1 of 2 (GPU): the representation quantities of targets, neighbours, misses.
 
 Reads the kernel, the fixed objects of the geometry analysis (used as they are: the
-tolerance, the rank and the eigendecomposition fix the basis), the validation dataset
-and the greedy validation records, and writes the tables the statistics step reads:
+tolerance, the rank and the eigendecomposition fix the basis), the validation dataset,
+the stage-4 training set and the greedy validation records, and writes the tables the
+statistics step reads:
 
   targets.csv     one row per validation target: syntax (depth, operator presence),
                   outcome (recovered, invalid), Var(phi), R^2_phi with the ceiling of the
                   target's minority set, and the neighbour aggregates for every k in --ks
-  neighbours.csv  one row per (target, rank) over the k_max nearest validation targets
+  neighbours.csv  one row per (target, rank) over the k_max nearest training behaviours
+                  (see ``analysis.exp2.neighbours``)
   misses.csv      one row per valid greedy output that is not equivalent to its target,
-                  with the three terms of thesis eq. miss_terms
+                  with the terms of thesis eq. miss_terms (the third is R2), the scale at which the
+                  kept difference reaches the decoder, and where the output sits among the
+                  target's neighbours
+
+  invalid_outputs.csv  one row per invalid greedy output: the two strings, and what the output
+                  looks like (see ``analysis.exp2.invalid_strings``)
 
 plus checks.csv and manifest.json. Every quantity comes from the satisfaction vectors in
-exact counts and float64; the embeddings the decoder received are only used to check
-that the counts reproduce them bit for bit.
+exact counts and float64; the stored embeddings are only used to check that the counts
+reproduce them bit for bit, and to tell the training behaviours apart.
 
 Usage (from the repository root, as a module, on a GPU node)::
 
@@ -21,6 +28,7 @@ Usage (from the repository root, as a module, on a GPU node)::
         --kernel-dir <artifacts>/kernel \
         --geometry-dir <artifacts>/analysis/geometry \
         --dataset-dir <artifacts>/datasets/validation \
+        --train-dir <artifacts>/datasets/stage4/train \
         --run-dir <artifacts>/validation/ce_base \
         --output-dir <artifacts>/analysis/exp2/features
 """
@@ -45,8 +53,10 @@ import torch
 from analysis.common.formulas import OPERATOR_NAMES, operator_presence, satisfaction
 from analysis.common.kernel_geometry import (Projector, ceiling, embedding_numerators,
                                              even_ceiling, exact_counts, load_kernel,
-                                             pairwise_counts, resolve_device, set_exact_matmul)
-from analysis.common.load import check_alignment, load_greedy
+                                             resolve_device, set_exact_matmul, stored_embeddings)
+from analysis.common.load import check_alignment, load_greedy, read_dataset_size, read_formulas
+from analysis.exp2.invalid_strings import LONG, describe, tokens
+from analysis.exp2.neighbours import load_pool, nearest
 from formula_utils import str_to_formula
 
 
@@ -57,14 +67,37 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--geometry-dir", required=True, type=Path,
                    help="Output dir of analysis.geometry.run_geometry (its fixed/ objects are used).")
     p.add_argument("--dataset-dir", required=True, type=Path, help="Validation dataset dir.")
+    p.add_argument("--train-dir", required=True, type=Path,
+                   help="Stage-4 training set dir, whose distinct behaviours are the neighbour pool.")
     p.add_argument("--run-dir", required=True, type=Path,
                    help="Conditioned validation run dir (per_sample/greedy.jsonl).")
     p.add_argument("--output-dir", required=True, type=Path)
-    p.add_argument("--ks", default="1,5,10",
-                   help="Neighbour counts for the aggregates; the largest is the one reported.")
+    p.add_argument("--ks", default="1,5",
+                   help="Neighbour counts for the aggregates: 1 is reported, the others are checks.")
     p.add_argument("--device", default="auto")
     p.add_argument("--allow-check-failures", action="store_true")
     return p.parse_args()
+
+
+def pair_quantities(proj: Projector, Sa: torch.Tensor, Sb: torch.Tensor, Ca: int, Cb: int,
+                    kept: float) -> dict:
+    """Every quantity of a pair of formulae, from their satisfaction vectors.
+
+    ``Ca`` and ``Cb`` count the satisfying traces and ``kept`` is ||d~||^2. ``relative_d2``
+    is ||d||^2 over the sum of the two variances: 0 for equivalent formulae, 1 for
+    unrelated ones.
+    """
+    N = proj.N
+    st = proj.set_stats((Sa ^ Sb).nonzero().squeeze(1))
+    size, diff = st["size"], int(Ca) - int(Cb)
+    share = size / N
+    d2 = share - (diff / N) ** 2
+    variances = Ca / N * (1.0 - Ca / N) + Cb / N * (1.0 - Cb / N)
+    return {"D_size": size, "share": share, "n_plus": (size + diff) // 2, "n_minus": (size - diff) // 2,
+            "d2": d2, "relative_d2": d2 / variances, "kept": kept, "R2": kept / d2,
+            "L_D": st["L"], "l_D": st["l"], "kappa_D": ceiling(st["l"], share),
+            "mean_leverage": st["L"] / size, "even_L_D": proj.r * share,
+            "kappa_even": even_ceiling(proj.r, share)}
 
 
 def main() -> None:
@@ -76,11 +109,15 @@ def main() -> None:
     set_exact_matmul()
     device = resolve_device(args.device)
     kd = load_kernel(args.kernel_dir, device)
-    N, m = kd.N, kd.m
+    N = kd.N
     checks: list[dict] = []
 
     def check(name: str, value, ok: bool) -> None:
         checks.append({"check": name, "value": value, "ok": bool(ok)})
+
+    def evaluate(formulas: list[str]) -> torch.Tensor:
+        return torch.stack([satisfaction(str_to_formula(f), kd.traces, time_index=kd.time_index)
+                            for f in formulas])
 
     # ------------------------- basis from the geometry run ------------------ #
     spec = np.load(args.geometry_dir / "fixed" / "spectrum.npz")
@@ -96,10 +133,9 @@ def main() -> None:
     print(f"[exp2-features] basis rebuilt: r={r}, N={N}, device={device}", flush=True)
 
     # ------------------------------ validation data -------------------------- #
-    meta = json.loads((args.dataset_dir / "metadata.json").read_text())
-    n = int(meta["size"])
-    formulas = [line.rstrip("\n") for line in open(args.dataset_dir / "formulas.jsonl") if line.strip()]
-    emb = torch.load(args.dataset_dir / "embeddings.pt", map_location="cpu")
+    n = read_dataset_size(args.dataset_dir)
+    formulas = read_formulas(args.dataset_dir)
+    emb = torch.load(args.dataset_dir / "embeddings.pt", map_location="cpu").numpy()
     S = torch.load(args.dataset_dir / "satisfactions.pt", map_location="cpu").to(torch.bool).to(device)
     if S.shape != (n, N) or len(formulas) != n:
         raise SystemExit(f"dataset shapes {tuple(S.shape)} / {len(formulas)} do not match n={n}, N={N}")
@@ -112,8 +148,7 @@ def main() -> None:
     # ---------------------------------- targets ------------------------------ #
     A, C = exact_counts(S, kd.F)
     num = embedding_numerators(A, C, B, N)
-    rebuilt = torch.from_numpy(num.astype(np.float64) / float(N * N)).to(torch.float32)
-    mism = int((rebuilt != emb).any(dim=1).sum())
+    mism = int((stored_embeddings(num, N) != emb).any(axis=1).sum())
     check("embeddings_reproduced_bit_for_bit_mismatched_rows", mism, mism == 0)
     rate = C / N
     var = rate * (1.0 - rate)
@@ -130,6 +165,7 @@ def main() -> None:
             **{f"op_{k}": v for k, v in operator_presence(f).items()},
             "recovered": int(greedy.at[i, "is_semantic_equivalent"]),
             "invalid": int(greedy.at[i, "is_invalid"]),
+            "output_tokens": len(tokens(greedy.at[i, "generated_formula_str"])),
             "rate": rate[i], "var": var[i], "minority_share": minority[i],
             "minority_side": "satisfying" if satisfied_side[i] else "falsifying",
             "kept_phi": kept_phi[i], "R2_phi": kept_phi[i] / var[i],
@@ -141,39 +177,35 @@ def main() -> None:
     targets = pd.DataFrame(t_rows)
 
     # -------------------------------- neighbours ----------------------------- #
-    J = pairwise_counts(S)
-    size = C[:, None] + C[None, :] - 2 * J
-    d2 = size / N - ((C[:, None] - C[None, :]) / N) ** 2
-    np.fill_diagonal(d2, np.inf)
-    off = size[~np.eye(n, dtype=bool)]
-    check("targets_pairwise_distinct_min_disagreement", int(off.min()), off.min() > 0)
-    order = np.argsort(d2, axis=1, kind="stable")[:, :k_max]          # ties broken by formula_id
-    pair_keys = sorted({(min(a, b), max(a, b)) for a in range(n) for b in order[a]})
-    diffs = np.stack([num[a] - num[b] for a, b in pair_keys])
-    kept_pairs = proj.kept_sq(diffs)
-    pair_stats: dict[tuple[int, int], dict] = {}
-    for idx, (a, b) in enumerate(pair_keys):
-        st = proj.set_stats((S[a] ^ S[b]).nonzero().squeeze(1))
-        share = int(size[a, b]) / N
-        pair_stats[(a, b)] = {"kept": kept_pairs[idx], "L_D": st["L"], "l_D": st["l"],
-                              "kappa_D": ceiling(st["l"], share), "mean_leverage": st["L"] / st["size"],
-                              "kappa_even": even_ceiling(r, share)}
-        if (idx + 1) % 5000 == 0:
-            print(f"[exp2-features] neighbour pairs: {idx + 1}/{len(pair_keys)}", flush=True)
-    n_rows = []
-    for a in range(n):
-        for rank_i, b in enumerate(order[a], 1):
-            ps = pair_stats[(min(a, b), max(a, b))]
-            share = int(size[a, b]) / N
-            n_rows.append({
-                "formula_id": a, "rank": rank_i, "neighbour_id": int(b), "d2": d2[a, b],
-                "D_size": int(size[a, b]), "share": share,
-                "n_plus": int(C[a] - J[a, b]), "n_minus": int(C[b] - J[a, b]),
-                "kept": ps["kept"], "R2": ps["kept"] / d2[a, b], "L_D": ps["L_D"], "l_D": ps["l_D"],
-                "kappa_D": ps["kappa_D"], "mean_leverage": ps["mean_leverage"],
-                "kappa_even": ps["kappa_even"],
-            })
-    neighbours = pd.DataFrame(n_rows)
+    pool = load_pool(args.train_dir)
+    print(f"[exp2-features] neighbour pool: {len(pool.formulas)} training behaviours", flush=True)
+    seen = sum(p is not None for p in pool.positions_of(emb))
+    if seen:
+        raise SystemExit(f"{seen} targets are training behaviours: they have no nearest other formula")
+    position = nearest(S, C, pool, kd, k=k_max)                        # (n, k_max), nearest first
+    used = np.unique(position)
+    n_rows, mism = [], 0
+    for s in range(0, used.size, 512):
+        block = used[s:s + 512]
+        Sb = evaluate([pool.formulas[j] for j in block])
+        Ab, Cb = exact_counts(Sb, kd.F)
+        num_b = embedding_numerators(Ab, Cb, B, N)
+        mism += int((stored_embeddings(num_b, N) != pool.stored(block)).any(axis=1).sum())
+        tgt, rank = np.nonzero(np.isin(position, block))
+        loc = np.searchsorted(block, position[tgt, rank])
+        kept = proj.kept_sq(num[tgt] - num_b[loc])
+        for a, q, b, kp in zip(tgt, rank, loc, kept):
+            n_rows.append({"formula_id": int(a), "rank": int(q) + 1, "train_row": int(pool.rows[block[b]]),
+                           "neighbour": pool.formulas[block[b]],
+                           **pair_quantities(proj, S[int(a)], Sb[int(b)], C[a], Cb[b], kp)})
+        if (s // 512) % 10 == 0:
+            print(f"[exp2-features] neighbours: {len(n_rows)}/{position.size} pairs", flush=True)
+    neighbours = pd.DataFrame(n_rows).sort_values(["formula_id", "rank"], ignore_index=True)
+    check("neighbour_embeddings_reproduced_bit_for_bit_mismatched_rows", mism, mism == 0)
+    by_rank = neighbours.pivot(index="formula_id", columns="rank", values="d2").to_numpy()
+    disorder = int((np.diff(by_rank, axis=1) < -1e-12).any(axis=1).sum())
+    check("targets_whose_neighbours_are_out_of_order", disorder, disorder == 0)
+
     neighbours["above_chance"] = (neighbours["R2"] > neighbours["mean_leverage"]).astype(float)
     weighted_kappa = neighbours["kappa_D"] * neighbours["d2"]
     for k in ks:
@@ -187,6 +219,7 @@ def main() -> None:
             # the pooled retention if every pair kept up to its own ceiling
             f"pooled_kappa_k{k}": weighted_kappa[sel].groupby(neighbours.loc[sel, "formula_id"]).sum() / d2_sum,
             f"mean_share_k{k}": g["share"].mean(),
+            f"mean_relative_d2_k{k}": g["relative_d2"].mean(),
             f"frac_above_chance_k{k}": g["above_chance"].mean(),
         })
         targets = targets.merge(agg, left_on="formula_id", right_index=True, how="left")
@@ -194,40 +227,44 @@ def main() -> None:
     # ---------------------------------- misses ------------------------------- #
     miss_rec = greedy[(~greedy["is_invalid"]) & (~greedy["is_semantic_equivalent"])]
     fids = np.array(miss_rec.index.to_numpy(), dtype=np.int64)
-    So = torch.stack([satisfaction(str_to_formula(s), kd.traces, time_index=kd.time_index)
-                      for s in miss_rec["generated_formula_str"]])
+    So = evaluate(list(miss_rec["generated_formula_str"]))
+    m_size = (S[torch.from_numpy(fids).to(device)] ^ So).sum(dim=1).cpu().numpy()
+    if not m_size.all():
+        raise SystemExit(f"{int((m_size == 0).sum())} misses agree with their target on every trace")
+    bad = int(np.sum(np.abs(miss_rec["semantic_distance"].to_numpy() * N - m_size) >= 0.5))
+    check("miss_recorded_distance_reproduced_mismatches", bad, bad == 0)
     Ao, Co = exact_counts(So, kd.F)
     num_o = embedding_numerators(Ao, Co, B, N)
-    J_to = (S[torch.from_numpy(fids).to(device)] & So).sum(dim=1).cpu().numpy().astype(np.int64)
-    n_plus = C[fids] - J_to
-    n_minus = Co - J_to
-    m_size = n_plus + n_minus
-    recorded = miss_rec["semantic_distance"].to_numpy()
-    bad = int(np.sum(np.abs(recorded * N - m_size) >= 0.5))
-    check("miss_recorded_distance_reproduced_mismatches", bad, bad == 0)
-    check("misses_have_nonempty_disagreement", int((m_size == 0).sum()), bool((m_size > 0).all()))
-    m_d2 = m_size / N - ((n_plus - n_minus) / N) ** 2
-    m_kept = proj.kept_sq(num[fids] - num_o)
+    diff = num[fids] - num_o
+    m_kept = proj.kept_sq(diff)
+    # ||e - e'||^2, the distance between the two embeddings as the decoder receives them
+    emb_d2 = ((diff.astype(np.float64) / float(N * N)) ** 2).sum(axis=1)
+    out_position = pool.positions_of(stored_embeddings(num_o, N))
     mi_rows = []
     for j, fid in enumerate(fids):
-        st = proj.set_stats((S[int(fid)] ^ So[j]).nonzero().squeeze(1))
-        share = int(m_size[j]) / N
-        R2 = m_kept[j] / m_d2[j]
-        kap = ceiling(st["l"], share)
+        q = pair_quantities(proj, S[int(fid)], So[j], C[fid], Co[j], m_kept[j])
+        ranks = np.flatnonzero(position[fid] == out_position[j]) if out_position[j] is not None else ()
         mi_rows.append({
             "formula_id": int(fid), "depth": int(miss_rec.at[fid, "target_depth"]),
             "generated_formula": miss_rec.at[fid, "generated_formula_str"],
-            "generated_depth": int(miss_rec.at[fid, "generated_depth"]),
-            "D_size": int(m_size[j]), "share": share, "n_plus": int(n_plus[j]), "n_minus": int(n_minus[j]),
-            "d2": m_d2[j], "kept": m_kept[j], "R2": R2, "L_D": st["L"], "l_D": st["l"],
-            "kappa_D": kap, "mean_leverage": st["L"] / st["size"], "even_L_D": r * share,
-            "kappa_even": even_ceiling(r, share),
-            "out_of_reach": 1.0 - kap, "within_reach_not_kept": kap - R2, "kept_term": R2,
-            "largest_shift": kap - st["l"],
+            "generated_depth": int(miss_rec.at[fid, "generated_depth"]), **q,
+            "out_of_reach": 1.0 - q["kappa_D"], "further_loss": q["kappa_D"] - q["R2"],
+            "ceiling_slack": q["kappa_D"] - q["l_D"],
+            # the eigenvalue of W along the kept difference: how strongly it reaches the decoder
+            "emb_d2": emb_d2[j], "scale": emb_d2[j] / q["kept"],
+            "output_in_training": int(out_position[j] is not None),
+            "output_neighbour_rank": int(ranks[0]) + 1 if len(ranks) else np.nan,
         })
         if (j + 1) % 500 == 0:
             print(f"[exp2-features] misses: {j + 1}/{len(fids)}", flush=True)
     misses = pd.DataFrame(mi_rows)
+
+    # ---------------------------- invalid outputs ---------------------------- #
+    inv = greedy[greedy["is_invalid"]]
+    invalid = pd.DataFrame([{"formula_id": int(i), "target": formulas[i], "output": s,
+                             "output_tokens": len(tokens(s)), **describe(s)}
+                            for i, s in inv["generated_formula_str"].items()])
+    train_tokens = np.array([len(tokens(s)) for s in read_formulas(args.train_dir)])
 
     # --------------------------------- checks -------------------------------- #
     tol = 1e-9
@@ -245,16 +282,26 @@ def main() -> None:
     targets.to_csv(out / "targets.csv", index=False)
     neighbours.to_csv(out / "neighbours.csv", index=False)
     misses.to_csv(out / "misses.csv", index=False)
+    invalid.to_csv(out / "invalid_outputs.csv", index=False)
     checks_df = pd.DataFrame(checks)
     checks_df.to_csv(out / "checks.csv", index=False)
     failed = checks_df.loc[~checks_df["ok"], "check"].tolist()
+    nonzero = spec["eigenvalues"][:r]
     manifest = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "inputs": {"kernel_dir": str(args.kernel_dir), "geometry_dir": str(args.geometry_dir),
-                   "dataset_dir": str(args.dataset_dir), "run_dir": str(args.run_dir)},
+                   "dataset_dir": str(args.dataset_dir), "train_dir": str(args.train_dir),
+                   "run_dir": str(args.run_dir)},
         "r": r, "N": N, "n_targets": n, "ks": ks,
+        "neighbour_pool": {"behaviours": len(pool.formulas), "source": "distinct non-trivial behaviours "
+                           "of the stage-4 training set, told apart by their stored embedding"},
+        "eigenvalues_of_W": {"mean": float(nonzero.mean()), "median": float(np.median(nonzero)),
+                             "min": float(nonzero.min()), "max": float(nonzero.max())},
         "counts": {"recovered": int(targets["recovered"].sum()), "invalid": int(targets["invalid"].sum()),
-                   "misses": int(len(misses)), "neighbour_pairs": len(pair_keys)},
+                   "misses": int(len(misses)), "neighbour_pairs": len(neighbours)},
+        "training_strings": {"n": int(train_tokens.size), "median_tokens": float(np.median(train_tokens)),
+                             "max_tokens": int(train_tokens.max()),
+                             f"share_over_{LONG}_tokens": float(np.mean(train_tokens > LONG))},
         "operators": list(OPERATOR_NAMES),
         "environment": {"torch": torch.__version__, "python": platform.python_version(),
                         "device": str(device),

@@ -105,6 +105,11 @@ def read_dataset_size(dataset_dir: Path) -> int:
     return int(meta["size"])
 
 
+def read_formulas(dataset_dir: Path) -> list[str]:
+    """Canonical strings of a dataset's formulae, in row order (formulas.jsonl, plain text)."""
+    return [line.rstrip("\n") for line in open(Path(dataset_dir) / "formulas.jsonl") if line.strip()]
+
+
 def check_alignment(df: pd.DataFrame, dataset_dir: Path, *, name: str) -> None:
     """Assert every record's target is the dataset row its ``formula_id`` points at.
 
@@ -113,7 +118,7 @@ def check_alignment(df: pd.DataFrame, dataset_dir: Path, *, name: str) -> None:
     record's ``target_formula_str`` must equal line ``formula_id`` of the
     dataset's ``formulas.jsonl`` (plain text; no tensors are loaded).
     """
-    formulas = [line.rstrip("\n") for line in open(Path(dataset_dir) / "formulas.jsonl") if line.strip()]
+    formulas = read_formulas(dataset_dir)
     ids = df["formula_id"].to_numpy()
     if ids.min() < 0 or ids.max() >= len(formulas):
         raise ValueError(f"{name}: formula_id outside the {len(formulas)} dataset rows")

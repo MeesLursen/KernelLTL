@@ -116,22 +116,21 @@ def exact_counts(S: torch.Tensor, F: torch.Tensor, *, row_chunk: int = 256
     return A, C
 
 
-def pairwise_counts(S: torch.Tensor, *, col_chunk: int = 50_000) -> np.ndarray:
-    """Exact joint counts S S^T (n x n, int64) for 0/1 rows S, accumulated over traces."""
-    n, N = int(S.shape[0]), int(S.shape[1])
-    J = torch.zeros((n, n), dtype=torch.float64, device=S.device)
-    for s in range(0, N, col_chunk):
-        Sc = S[:, s:s + col_chunk].to(torch.float32)
-        J += (Sc @ Sc.T).to(torch.float64)          # each chunk exact (sums <= col_chunk)
-    return torch.round(J).to(torch.int64).cpu().numpy()
-
-
 def embedding_numerators(A: np.ndarray, C: np.ndarray, B: np.ndarray, N: int) -> np.ndarray:
     """N^2 times the covariance embedding: A*N - C*B, exact in int64.
 
     e = numerators / N^2 equals k^cov(phi, psi_j) = A_j/N - (C/N)(B_j/N).
     """
     return A * np.int64(N) - np.outer(C, B)
+
+
+def stored_embeddings(numerators: np.ndarray, N: int) -> np.ndarray:
+    """The float32 embeddings that the datasets store and the decoder receives.
+
+    The same single float64 division and cast as ``LTLKernel._covariance_embeddings``, so
+    rows computed here equal stored rows bit for bit.
+    """
+    return (numerators.astype(np.float64) / float(N * N)).astype(np.float32)
 
 
 def anchor_gram(F: torch.Tensor) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
