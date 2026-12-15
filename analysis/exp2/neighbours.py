@@ -1,11 +1,9 @@
-"""The formulae a target is most easily confused with: its nearest training behaviours.
+"""The formula a target is most easily confused with: its nearest training behaviour.
 
-The regression holds every target against its nearest other formula. The pair retention
-says something that the two own retentions do not only when the two formulae lie close
-together: for unrelated formulae it is their variance-weighted average. The validation
-set is too sparse for that, and by construction it holds no behaviour the decoder was
-trained on. The pool is therefore the set of distinct behaviours of the stage-4 training
-set. No formula is drawn for it.
+What the decoder is likely to confuse a target with is a behaviour it was exposed to in
+training, and the closer such a behaviour lies, the more likely the confusion. The pool is
+therefore the set of distinct behaviours of the stage-4 training set, and every target is
+held against the nearest of them. No formula is drawn for it.
 
 Distinct behaviours are told apart by their stored embedding. On the thesis data that is
 exact: 410,804 distinct embeddings for the 410,805 distinct satisfaction vectors certified

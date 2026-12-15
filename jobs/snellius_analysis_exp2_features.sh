@@ -12,7 +12,7 @@ set -euo pipefail
 
 # ============================================================================
 # Experiment 2, step 1 of 2: the representation quantities of every validation
-# target, of its nearest training behaviours, and of every greedy miss.
+# target, of its nearest training behaviour, and of every greedy miss.
 #
 # Uses the fixed objects of the geometry analysis as they are, so run it AFTER
 # jobs/snellius_analysis_geometry.sh. Most of the time goes into evaluating the
@@ -31,8 +31,6 @@ DATASET_DIR="$PROJECT_DIR/artifacts/datasets/validation"
 TRAIN_DIR="$PROJECT_DIR/artifacts/datasets/stage4/train"
 RUN_DIR="$PROJECT_DIR/artifacts/validation/ce_base"
 OUTPUT_DIR="$PROJECT_DIR/artifacts/analysis/exp2/features"
-
-KS="1,5"               # neighbour counts; the single nearest is reported, 5 is the check
 
 echo "=============================================="
 echo "KernelLTL Experiment 2 features"
@@ -64,7 +62,6 @@ CMD=(
     --train-dir "$TRAIN_DIR"
     --run-dir "$RUN_DIR"
     --output-dir "$OUTPUT_DIR"
-    --ks "$KS"
     --device cuda
 )
 

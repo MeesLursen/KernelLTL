@@ -17,8 +17,8 @@ set -euo pipefail
 # 18 cores that come with one A100. The GPU itself is not used.
 #
 # What the representation keeps, the misses (eq. miss_terms), the invalid outputs,
-# and the regression ladder M0-M4 with its specification search, checks and 10,000-resample
-# bootstrap (parallel over the allocated cores). Needs statsmodels and scipy in
+# and the regressions (the ladder for the retentions, the refit for the fall with depth)
+# with their specification search and 10,000-resample bootstrap (parallel over the cores). Needs statsmodels and scipy in
 # the venv. Run AFTER jobs/snellius_analysis_exp2_features.sh.
 # ============================================================================
 
@@ -29,8 +29,6 @@ VENV_DIR="$HOME_DIR/venv"
 FEATURES_DIR="$PROJECT_DIR/artifacts/analysis/exp2/features"
 OUTPUT_DIR="$PROJECT_DIR/artifacts/analysis/exp2"
 
-K=1                    # the single nearest training behaviour
-CHECK_KS="5"
 BOOTSTRAP_SAMPLES=10000
 SEED=0
 
@@ -57,8 +55,6 @@ CMD=(
     python -u -m analysis.exp2.run_exp2
     --features-dir "$FEATURES_DIR"
     --output-dir "$OUTPUT_DIR"
-    --k "$K"
-    --check-ks "$CHECK_KS"
     --bootstrap-samples "$BOOTSTRAP_SAMPLES"
     --seed "$SEED"
     --workers "${SLURM_CPUS_PER_TASK:-18}"
