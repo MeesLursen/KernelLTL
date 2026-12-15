@@ -13,7 +13,10 @@ statistics step reads:
   misses.csv      one row per valid greedy output that is not equivalent to its target: the
                   share of the traces on which the two disagree, the kept squared length
                   ||d~||^2 of their difference, its retention R2 and the ceiling kappa_D
-                  (thesis eq. miss_terms)
+                  (thesis eq. miss_terms); and what the output is: a behaviour of the
+                  training data (the trivial ones included), its target's nearest training
+                  behaviour (any behaviour at the nearest distance), or a behaviour that lies
+                  closer to its target than every training behaviour
 
 plus checks.csv and manifest.json. Every quantity comes from the satisfaction vectors in
 exact counts and float64; the stored embeddings are only used to check that the counts
@@ -52,7 +55,7 @@ from analysis.common.kernel_geometry import (Projector, ceiling, embedding_numer
                                              load_kernel, resolve_device, set_exact_matmul,
                                              stored_embeddings)
 from analysis.common.load import check_alignment, load_greedy, read_dataset_size, read_formulas
-from analysis.exp2.neighbours import load_pool, nearest
+from analysis.exp2.neighbours import TRIVIAL, load_pool, nearest
 from formula_utils import str_to_formula
 
 # Leverages of the disagreement set, kept only for the bound checks and not written out.
@@ -168,6 +171,7 @@ def main() -> None:
     position = nearest(S, C, pool, kd, k=1)[:, 0]
     used = np.unique(position)
     nb = [None] * n
+    near_n2d2 = np.empty(n, dtype=np.int64)          # N^2 ||d||^2 to the nearest, an exact integer
     mism = 0
     for s in range(0, used.size, 512):
         block = used[s:s + 512]
@@ -179,7 +183,9 @@ def main() -> None:
         loc = np.searchsorted(block, position[tgt])
         kept = proj.kept_sq(num[tgt] - num_b[loc])
         for a, b, kp in zip(tgt, loc, kept):
-            nb[int(a)] = pair_quantities(proj, (S[int(a)] ^ Sb[int(b)]).nonzero().squeeze(1), C[a], Cb[b], kp)
+            D = (S[int(a)] ^ Sb[int(b)]).nonzero().squeeze(1)
+            nb[int(a)] = pair_quantities(proj, D, C[a], Cb[b], kp)
+            near_n2d2[a] = N * D.numel() - (C[a] - Cb[b]) ** 2
     check("neighbour_embeddings_reproduced_bit_for_bit_mismatched_rows", mism, mism == 0)
     nearest_pairs = pd.DataFrame(nb)
     targets["nearest_d2"] = nearest_pairs["d2"].to_numpy()
@@ -196,11 +202,38 @@ def main() -> None:
     bad = int(np.sum(np.abs(miss_rec["semantic_distance"].to_numpy() * N - m_size) >= 0.5))
     check("miss_recorded_distance_reproduced_mismatches", bad, bad == 0)
     Ao, Co = exact_counts(So, kd.F)
-    m_kept = proj.kept_sq(num[fids] - embedding_numerators(Ao, Co, B, N))
+    num_o = embedding_numerators(Ao, Co, B, N)
+    m_kept = proj.kept_sq(num[fids] - num_o)
     misses = pd.DataFrame([{"formula_id": int(fid),
                             **pair_quantities(proj, (S[int(fid)] ^ So[j]).nonzero().squeeze(1), C[fid], Co[j],
                                               m_kept[j])}
                            for j, fid in enumerate(fids)])
+
+    # ------------------------ what the wrong outputs are --------------------- #
+    # Whether the decoder fell back on a behaviour it was trained on. An output is looked up
+    # among the training behaviours by its stored embedding, which tells them apart exactly,
+    # and every hit is confirmed on the satisfaction vectors. The trivial formulae are
+    # training behaviours too, but outside the neighbour pool; their distance from a target
+    # is Var(phi), so N^2 times it is C (N - C).
+    out_position = pool.positions_of(stored_embeddings(num_o, N))
+    trivial = (Co == 0) | (Co == N)
+    v = int(np.sum(trivial != np.array([p == TRIVIAL for p in out_position])))
+    check("miss_outputs_trivial_exactly_when_their_embedding_is_zero_violations", v, v == 0)
+    hits = np.array([j for j, p in enumerate(out_position) if p is not None and p != TRIVIAL], dtype=np.int64)
+    in_pool = np.zeros(len(fids), dtype=bool)
+    for s in range(0, hits.size, 512):
+        block = hits[s:s + 512]
+        Sp = evaluate([pool.formulas[out_position[j]] for j in block])
+        in_pool[block] = (Sp == So[torch.from_numpy(block).to(device)]).all(dim=1).cpu().numpy()
+    v = int(hits.size - in_pool.sum())
+    check("miss_outputs_sharing_an_embedding_with_another_training_behaviour", v, v == 0)
+    o_n2d2 = np.int64(N) * m_size.astype(np.int64) - (C[fids] - Co) ** 2       # N^2 ||d||^2, exact
+    to_trivial = C[fids] * (np.int64(N) - C[fids])
+    v = int(np.sum(in_pool & (o_n2d2 < near_n2d2[fids])))
+    check("miss_outputs_in_the_pool_closer_than_the_nearest_violations", v, v == 0)
+    misses["output_in_training"] = (in_pool | trivial).astype(int)
+    misses["output_is_nearest"] = (in_pool & (o_n2d2 == near_n2d2[fids])).astype(int)
+    misses["output_closer_than_training"] = (o_n2d2 < np.minimum(near_n2d2[fids], to_trivial)).astype(int)
 
     # --------------------------------- checks -------------------------------- #
     tol = 1e-9

@@ -12,6 +12,9 @@ and 8 where Sec. 9 does not replace them).
   miss_groups.csv      the three terms of eq. miss_terms over all misses and by the size of the
                        disagreement, the share of misses that lost more than half, and the
                        median of what reached the decoder
+  miss_outputs.csv     what the wrong outputs are: the shares of the misses whose output is a
+                       behaviour of the training data, its target's nearest training behaviour,
+                       or closer to its target than every training behaviour
   invalid_groups.csv   the same terms for the pair (target, nearer constant), by the share of
                        the traces on which the two differ, for the targets of the invalid and of
                        the valid outputs
@@ -58,6 +61,7 @@ from analysis.exp2 import regression
 
 SMALL, LARGE = 0.01, 0.1
 GROUPS = ("under_1pct", "1_to_10pct", "over_10pct")
+OUTPUT_KINDS = ("output_in_training", "output_is_nearest", "output_closer_than_training")
 
 
 def parse_args() -> argparse.Namespace:
@@ -121,7 +125,7 @@ def main() -> None:
     depths = [d for d in sl if d != "all"]
     slices = [(d, *sl[d]) for d in ("all", *depths)]
 
-    # --------------------------- what is kept ------------------------------ #
+    # ------------- the premise of the depth reading: what is kept --------- #
     keep_vals = {"R2_phi": t["R2_phi"], "nearest_R2": t["nearest_R2"]}
     pd.DataFrame([row for d, pos, idx in slices for row in
                   estimate_rows(keep_vals, pos, idx, {"target_depth": d})]
@@ -141,6 +145,10 @@ def main() -> None:
         rows += estimate_rows(only(means, mask), *sl["all"], label)
         rows += estimate_rows(only({"median_reached": mi["kept"]}, mask), *sl["all"], label, statistic=np.nanmedian)
     pd.DataFrame(rows).to_csv(out / "miss_groups.csv", index=False)
+    # beside the split: did the decoder fall back on behaviours it was trained on?
+    kinds = only({k: mi[k] for k in OUTPUT_KINDS}, is_miss)
+    pd.DataFrame(estimate_rows(kinds, *sl["all"], {"by": "all", "group": "all"})
+                 ).to_csv(out / "miss_outputs.csv", index=False)
 
     # -------------------------- invalid outputs ---------------------------- #
     invalid = (t["invalid"] == 1).to_numpy()
@@ -169,6 +177,7 @@ def main() -> None:
     floor = r / N
     counts = {"targets": len(t), "recovered": int(t["recovered"].sum()), "invalid": int(invalid.sum()),
               "misses": len(misses), "neighbour_pool_behaviours": int(fman["neighbour_pool"]["behaviours"]),
+              **{f"misses_{k}": int(misses[k].sum()) for k in OUTPUT_KINDS},
               "r": r, "N": N, "chance_level": floor,
               "misses_at_or_below_chance_level": int((misses["R2"] <= floor).sum()),
               "smallest_miss_R2": float(misses["R2"].min()),
@@ -201,11 +210,13 @@ def main() -> None:
                       "interval": "percentile 2.5/97.5"},
         "check_failures": failed,
         "thesis_objects": {
-            "What is kept, fig:exp2_keeps_by_depth": "keeps_by_depth.csv",
+            "The fall with depth, its premise, fig:exp2_depth_fall (a)": "keeps_by_depth.csv",
             "Counts and the chance level in the text": "counts.csv",
             "The misses, fig:exp2_miss_terms": {
                 "file": "miss_groups.csv", "figure": ["out_of_reach", "further_loss", "R2"],
                 "text": ["median_reached", "more_than_half_lost"]},
+            "The misses, what the outputs are (text only)": {
+                "file": "miss_outputs.csv", "counts": "counts.csv (misses_output_*)"},
             "The invalid outputs, fig:exp2_invalid_terms": {
                 "bars": "invalid_groups.csv", "rates": "invalid_rates.csv (metric invalid_rate)",
                 "text": "invalid_rates.csv (metric invalid_rate_at_equal_group_sizes)"},
@@ -214,7 +225,7 @@ def main() -> None:
                 "panels": ["reading curve, quantity r2_phi, models M3 and M4",
                            "reading curve, quantity r2_pair, model M4; caption: reading rise_p25_p75"],
                 "text": "reading top_minus_ninth_tenth (M3, M4, M4_minus_M3)"},
-            "The fall with depth": {
+            "The fall with depth, fig:exp2_depth_fall (b)": {
                 "file": "regression_readings.csv",
                 "figure": "reading depth_curve, models refit_depth, refit_closeness, refit_retention",
                 "text": "reading depth_gap: refit_depth (the observed gap), closeness_step, "
