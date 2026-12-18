@@ -52,7 +52,6 @@ import pandas as pd
 WIDTH = 0.7 * 6.69          # in: 0.7\linewidth of the A4 text width (2 cm margins)
 HEIGHT = 2.9
 DEPTHS = [2, 3, 4, 5]
-DODGE = 0.06                # horizontal offset of two series sharing a depth
 
 # colour roles (the measure keeps its colour in every thesis figure)
 C_EQ, C_DRAWS, C_INV, C_MISS = VIOLET, ORANGE, YELLOW, BLUE
@@ -136,8 +135,9 @@ def equivalence_by_depth(ov, bd, out) -> None:
     overall(ax, pick(ov, "greedy", "semantic_equivalent_rate"), C_EQ)
     overall(ax, pick(ov, "sampling", "pass_at_5"), C_DRAWS)
     x = np.array(DEPTHS, float)
-    points(ax, x - DODGE, per_depth(bd, "greedy", "semantic_equivalent_rate"), C_EQ, "o")
-    points(ax, x + DODGE, per_depth(bd, "sampling", "pass_at_5"), C_DRAWS, "s", ms=5)
+    # both series at the depth itself: an offset would shift the joining lines against each other
+    points(ax, x, per_depth(bd, "greedy", "semantic_equivalent_rate"), C_EQ, "o")
+    points(ax, x, per_depth(bd, "sampling", "pass_at_5"), C_DRAWS, "s", ms=5)
     depth_axis(ax)
     ax.set_ylim(0, 1.0)
     ax.set_ylabel("share of targets recovered", fontsize=9, color=INK)
