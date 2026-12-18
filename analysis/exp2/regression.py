@@ -1,52 +1,40 @@
 """Experiment 2: logistic regressions of recovery on what the representation keeps.
 
-Two sets of models, both with depth as cell means (one indicator per depth, no intercept).
+Two models over all targets; the outcome is greedy recovery (an invalid output is a failure to recover).
+Both describe a target by four quantities: the squared length ||f(phi)||^2 of its feature vector, the
+fraction R^2_phi of it that is kept, the squared distance ||d||^2 to its nearest training formula, and the
+fraction R^2_{phi phi'} of that distance that is kept.
 
-The ladder reads the two retentions. Operator presence is in it from M1 on, so that the
-syntax is adjusted for; it is never read:
+    depth model      depth (one indicator per depth, no intercept) and the four quantities. No operator
+                     presence: depth fixes which operator profiles can occur (a formula of depth 2 holds at
+                     most three operators), so a depth contrast at equal operators would ask for formulae
+                     that do not exist.
+    fractions model  the depth model with operator presence added. Both curves are read from it.
 
-    M0  depth
-    M1  M0 + operator presence
-    M2  M1 + Var(phi)
-    M3  M2 + R^2_phi
-    M4  M3 + ||d||^2 + R^2_{phi phi'} of the nearest training behaviour phi'
+Functional form. One quantity at a time, in the fractions model, with the other three by deciles: the
+quantity enters linearly, then quadratically, then by deciles, the first form that the likelihood-ratio
+test against its own deciles does not reject at 5%. The depth model uses the same forms. The transforms
+(standardisation, decile edges) are fitted once on all targets and held fixed.
 
-M0 and M1 carry no reading and are not fitted; M2 is fitted only where the form of Var(phi)
-is chosen.
+Readings, on the probability scale, averaged over the targets (g-computation):
+    depth model      the predicted recovery at every depth (drawn), the gap between the shallowest and the
+                     deepest depth, and the observed gap minus the predicted one.
+    fractions model  R^2_phi at its decile midpoints (drawn), the step from the first to the second decile
+                     and from the ninth to the tenth; R^2_{phi phi'} on a grid over its observed range
+                     (drawn, as a smooth curve where it does not enter by deciles) and its rise from its 1st
+                     to its 99th percentile.
+A curve point sets every target's fraction to one value, but never above the target's own ceiling
+kappa_D, i.e. to min(value, ceiling); a fraction entered by deciles falls into its decile after the cap.
+The share of targets held at their ceiling at every curve point is written out for the discussion.
 
-The depth refit reads the fall of recovery with depth. It leaves operator presence out:
-depth fixes which operator profiles can occur (a formula of depth 2 holds at most three
-operators), so a depth contrast at equal operators would ask for formulae that do not
-exist. Its three models are depth alone, depth with closeness (Var(phi) and ||d||^2), and
-depth with closeness and the two retentions. What each step takes away from the gap between
-the shallowest and the deepest targets splits that gap into closeness, retention, and what
-remains for the decoder.
-
-Outcome: greedy recovery, for every target; an invalid output is a failure to recover.
-
-Functional form. Each quantity enters linearly, then quadratically, then as decile
-indicators: the simplest form that the likelihood-ratio test against the deciles does not
-reject at 5%. The form is chosen on the ladder, at the rung where the quantity is read
-(Var(phi) at M2, R^2_phi at M3, the two neighbour quantities jointly at M4), with the earlier
-quantities at their chosen forms. The refit uses the same forms. The whole search is written
-out.
-
-Readings, on the probability scale by g-computation over the targets: the curve of R^2_phi at
-the decile midpoints at M3 and at M4, with its top tenth against its ninth (over all targets,
-and for the shallowest and the deeper ones apart); the curve of R^2_{phi phi'} at M4 with its
-rise from the 25th to the 75th percentile; and the predicted recovery at every depth in each
-model of the refit, with the steps of the gap. Each curve point sets every target to one
-value; the targets whose ceiling lies below that value are counted.
-
-Inference: every interval is a percentile bootstrap interval over targets, resampled within
-depths like every overall figure of the thesis (Sec. "Statistical conventions"), with each
-target's quantities, the transforms and the decile edges held fixed. Separation and
-non-convergence are counted per fit.
+Inference: percentile bootstrap over targets, resampled within depths (Sec. "Statistical conventions");
+both models are refitted in every resample, with every target's quantities and the transforms held fixed.
+Separation and non-convergence are counted per model. The decisions are in misc/analysis_decisions.md
+(T20, T21, T23, T24).
 """
 
 from __future__ import annotations
 
-import itertools
 import warnings
 from dataclasses import dataclass
 
@@ -56,30 +44,21 @@ import statsmodels.api as sm
 from scipy import stats
 from scipy.special import expit
 
-from analysis.common.bootstrap import percentile_ci, replicate
+from analysis.common.bootstrap import ALPHA, percentile_ci, replicate
 from analysis.common.formulas import OPERATOR_NAMES
 
 COVARIATES = ("var", "r2_phi", "d2", "r2_pair")
 COLUMNS = {"var": "var", "r2_phi": "R2_phi", "d2": "nearest_d2", "r2_pair": "nearest_R2"}
-CEILINGS = {"r2_phi": "kappa_phi", "r2_pair": "nearest_kappa"}            # the ceiling of each retention
-
-# (operator presence, quantities) per model
-LADDER = {"M2": (True, ("var",)), "M3": (True, ("var", "r2_phi")), "M4": (True, COVARIATES)}
-REFIT = {"refit_depth": (False, ()), "refit_closeness": (False, ("var", "d2")),
-         "refit_retention": (False, COVARIATES)}
-READ_AT = {"M2": ("var",), "M3": ("r2_phi",), "M4": ("d2", "r2_pair")}  # where each form is chosen
-CURVES = {"M3": ("r2_phi",), "M4": ("r2_phi", "r2_pair")}
-# (name, first, second): the step is the gap in the first model minus the gap in the second
-DEPTH_STEPS = (("closeness_step", "refit_depth", "refit_closeness"),
-               ("retention_step", "refit_closeness", "refit_retention"))
+CEILINGS = {"r2_phi": "kappa_phi", "r2_pair": "nearest_kappa"}            # the ceiling of each fraction
+MODELS = {"depth": False, "fractions": True}                              # model -> operator presence
 
 FORMS = ("linear", "quadratic", "deciles")                                # simplest first
 SPEC_ALPHA = 0.05
-CURVE_Q = (0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95)    # decile midpoints
-RISE_Q = (0.25, 0.75)                                                     # two of the curve points
-NINTH_Q, TOP_Q = 0.85, 0.95
+DECILE_MIDPOINTS = (0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95)
+GRID_POINTS = 60                                                          # smooth curves: over the observed range
+RISE_Q = (0.01, 0.99)                                                     # the rise of R^2_{phi phi'} (T24)
 
-Key = tuple[str, str, str, str]           # (model, reading, quantity, at)
+Key = tuple[str, str, str, str]                                           # (model, reading, quantity, at)
 
 
 # --------------------------------------------------------------------------- #
@@ -133,40 +112,30 @@ class Transform:
             return z[:, None], ["z"]
         return np.column_stack([z, z ** 2]), ["z", "z^2"]
 
-    def lowest_reachable(self, value: float) -> float:
-        """The value a target's quantity must exceed to stand where ``value`` puts it.
 
-        For decile indicators that is the lower edge of the decile holding ``value`` (the
-        deciles are right-closed); for a linear or quadratic form it is the value itself,
-        approached from below.
-        """
-        if self.form != "deciles":
-            return np.nextafter(value, -np.inf)
-        b = int(np.searchsorted(np.asarray(self.edges), value, side="left"))
-        return self.edges[b - 1] if b > 0 else -np.inf
+def fitted_transforms(data: Data, forms: dict[str, str]) -> dict[str, Transform]:
+    return {c: Transform.fit(data.cov[c], forms[c]) for c in COVARIATES}
 
 
-def design(data: Data, spec: tuple, transforms: dict, *, depth: int | None = None,
-           cov: dict | None = None) -> tuple[np.ndarray, list[str]]:
-    """Design matrix for all targets, optionally with the depth or some covariates set."""
-    use_ops, covs = spec
+def design(data: Data, use_ops: bool, transforms: dict, *, depth: int | None = None,
+           fraction: tuple[str, float] | None = None) -> np.ndarray:
+    """Design matrix for all targets; optionally every target set to one depth, or one fraction set to a
+    value, capped at each target's own ceiling."""
     n = data.y.size
     dep = data.depth if depth is None else np.full(n, depth)
     cols = [(dep == d).astype(np.float64)[:, None] for d in data.depths]
-    names = [f"depth_{d}" for d in data.depths]
     if use_ops:
         cols.append(data.ops)
-        names += [f"op_{o}" for o in data.op_names]
-    for c in covs:
-        x = data.cov[c] if cov is None or c not in cov else np.full(n, float(cov[c]))
-        block, bnames = transforms[c].columns(x)
-        cols.append(block)
-        names += [f"{c}:{b}" for b in bnames]
-    return np.hstack(cols), names
+    for c in COVARIATES:
+        x = data.cov[c]
+        if fraction is not None and fraction[0] == c:
+            x = np.minimum(fraction[1], data.ceil[c])          # never above the target's own ceiling (T20)
+        cols.append(transforms[c].columns(x)[0])
+    return np.hstack(cols)
 
 
 # --------------------------------------------------------------------------- #
-# Fitting
+# Fitting and the form search
 # --------------------------------------------------------------------------- #
 
 def fit_glm(y: np.ndarray, X: np.ndarray):
@@ -192,174 +161,146 @@ def lr_test(llf_small: float, k_small: int, llf_big: float, k_big: int) -> tuple
     return lr, df, float(stats.chi2.sf(lr, df)) if df > 0 else float("nan")
 
 
-# --------------------------------------------------------------------------- #
-# Functional forms
-# --------------------------------------------------------------------------- #
-
 def spec_search(data: Data) -> tuple[pd.DataFrame, dict[str, str]]:
-    """Choose every quantity's form at the rung where it is read; returns (search table, forms)."""
-    rows: list[dict] = []
-    chosen: dict[str, str] = {}
-    for rung, new in READ_AT.items():
-        grid = {}
-        for cell in itertools.product(FORMS, repeat=len(new)):
-            forms = {**chosen, **dict(zip(new, cell))}
-            transforms = {c: Transform.fit(data.cov[c], f) for c, f in forms.items()}
-            X, _ = design(data, LADDER[rung], transforms)
-            res, _ = fit_glm(data.y, X)
-            if res is None:
-                raise RuntimeError(f"specification search: the fit of {rung} with forms {forms} failed")
-            grid[cell] = float(res.llf), X.shape[1], float(res.aic)
-        full = ("deciles",) * len(new)
-        llf_ref, k_ref, _ = grid[full]
-        admissible = []
-        for cell, (llf, k, aic) in grid.items():
+    """Every quantity's form, chosen in the fractions model; returns (the tests, the forms)."""
+    use_ops = MODELS["fractions"]
+
+    def fit(forms: dict[str, str]) -> tuple[float, int]:
+        X = design(data, use_ops, fitted_transforms(data, forms))
+        res, _ = fit_glm(data.y, X)
+        if res is None:
+            raise RuntimeError(f"form search: the fit with forms {forms} failed")
+        return float(res.llf), X.shape[1]
+
+    reference = {c: "deciles" for c in COVARIATES}
+    llf_ref, k_ref = fit(reference)
+    rows, chosen = [], {}
+    for c in COVARIATES:
+        chosen[c] = "deciles"
+        for form in FORMS[:-1]:
+            llf, k = fit({**reference, c: form})
             lr, df, p = lr_test(llf, k, llf_ref, k_ref)
-            if cell == full or p >= SPEC_ALPHA:
-                admissible.append((k, aic, cell))
-            rows.append({"rung": rung, "forms": ",".join(f"{c}={f}" for c, f in zip(new, cell)),
-                         "reference": "deciles", "params": k, "lr": lr, "df": df, "p": p, "aic": aic})
-        best = min(admissible)[2]                              # fewest parameters, then the lowest AIC
-        chosen.update(zip(new, best))
-        label = ",".join(f"{c}={f}" for c, f in zip(new, best))
-        for row in rows:
-            if row["rung"] == rung:
-                row["selected"] = row["forms"] == label
-    return pd.DataFrame(rows), chosen
+            rows.append({"quantity": c, "form": form, "against": "deciles", "params": k,
+                         "params_against": k_ref, "lr": lr, "df": df, "p": p})
+            if chosen[c] == "deciles" and p >= SPEC_ALPHA:     # the first form not rejected
+                chosen[c] = form
+    table = pd.DataFrame(rows)
+    table["chosen"] = [chosen[q] == f for q, f in zip(table["quantity"], table["form"])]
+    return table, chosen
 
 
 # --------------------------------------------------------------------------- #
-# Models and readings (g-computation)
+# Models, curve points and readings (g-computation)
 # --------------------------------------------------------------------------- #
 
 @dataclass
 class Model:
-    """One fitted design and the designs its readings set the targets to."""
+    use_ops: bool
     X: np.ndarray
-    names: list[str]
-    scenarios: dict[tuple, np.ndarray]
+    points: dict[tuple[str, str], np.ndarray]     # (quantity, at) -> design with that value set
 
 
 @dataclass
-class Ladder:
+class Setup:
     """Everything that stays fixed over the resamples."""
     data: Data
     models: dict[str, Model]
-    groups: dict[str, np.ndarray]     # the shallowest depth and the deeper ones
-    gap_at: str                       # label of the gap between the shallowest and the deepest depth
+    values: dict[tuple[str, str], float]          # (quantity, at) -> the depth or fraction it sets
+    lo: int                                       # the shallowest and the deepest depth
+    hi: int
 
 
-def depth_groups(data: Data) -> dict[str, np.ndarray]:
-    first, *rest = data.depths
-    groups = {f"depth_{first}": data.depth == first}
-    if rest:
-        groups["depth_" + "_".join(map(str, rest))] = data.depth != first
-    return groups
+def curve_points(data: Data, forms: dict[str, str]) -> dict[tuple[str, str], float]:
+    """The values every curve is read at: R^2_phi at its decile midpoints; R^2_{phi phi'} at its 1st and
+    99th percentile; and each fraction that is not entered by deciles on a grid over its observed range."""
+    pts: dict[tuple[str, str], float] = {}
+    for k, q in enumerate(DECILE_MIDPOINTS, start=1):
+        pts[("r2_phi", f"decile_{k}")] = float(np.quantile(data.cov["r2_phi"], q))
+    for q in RISE_Q:
+        pts[("r2_pair", f"p{round(100 * q):02d}")] = float(np.quantile(data.cov["r2_pair"], q))
+    for c in CEILINGS:
+        if forms[c] == "deciles":
+            if c != "r2_phi":
+                for k, q in enumerate(DECILE_MIDPOINTS, start=1):
+                    pts[(c, f"decile_{k}")] = float(np.quantile(data.cov[c], q))
+        else:
+            for i, v in enumerate(np.linspace(data.cov[c].min(), data.cov[c].max(), GRID_POINTS)):
+                pts[(c, f"grid_{i:02d}")] = float(v)
+    return pts
 
 
-def build_ladder(data: Data, transforms: dict) -> Ladder:
-    q = {c: (lambda p, x=data.cov[c]: float(np.quantile(x, p))) for c in COVARIATES}
-    models: dict[str, Model] = {}
-    for rung, spec in LADDER.items():
-        if rung not in CURVES:                                 # M2 serves only the form search
-            continue
-        X, names = design(data, spec, transforms)
-        sc = {(c, p): design(data, spec, transforms, cov={c: q[c](p)})[0] for c in CURVES[rung] for p in CURVE_Q}
-        models[rung] = Model(X, names, sc)
-    for name, spec in REFIT.items():
-        X, names = design(data, spec, transforms)
-        models[name] = Model(X, names, {("depth", d): design(data, spec, transforms, depth=d)[0]
-                                        for d in data.depths})
-
-    # M3 and M4 with one more term, for targets of the shallowest depth in the top tenth of R^2_phi
-    groups = depth_groups(data)
-    shallow = groups[f"depth_{data.depths[0]}"].astype(np.float64)
-    top = (data.cov["r2_phi"] > q["r2_phi"](0.9)).astype(np.float64)
-    for rung in CURVES:
-        base = models[rung]
-        models[f"{rung}_split"] = Model(
-            np.column_stack([base.X, top * shallow]), base.names + ["r2_phi:top_tenth_shallowest"],
-            {("r2_phi", NINTH_Q): np.column_stack([base.scenarios[("r2_phi", NINTH_Q)], 0.0 * shallow]),
-             ("r2_phi", TOP_Q): np.column_stack([base.scenarios[("r2_phi", TOP_Q)], shallow])})
-    return Ladder(data, models, groups, f"{data.depths[0]}_minus_{data.depths[-1]}")
+def build(data: Data, forms: dict[str, str]) -> Setup:
+    transforms = fitted_transforms(data, forms)
+    values = curve_points(data, forms)
+    models = {}
+    for name, use_ops in MODELS.items():
+        if name == "depth":
+            points = {("depth", str(d)): design(data, use_ops, transforms, depth=d) for d in data.depths}
+        else:
+            points = {key: design(data, use_ops, transforms, fraction=(key[0], v)) for key, v in values.items()}
+        models[name] = Model(use_ops, design(data, use_ops, transforms), points)
+    values.update({("depth", str(d)): float(d) for d in data.depths})
+    return Setup(data, models, values, data.depths[0], data.depths[-1])
 
 
-def readings(name: str, model: Model, ladder: Ladder, beta: np.ndarray, rows: np.ndarray) -> dict[Key, float]:
-    """The readings of one fitted model, averaged over the resampled targets."""
-    def mean_p(key: tuple, mask: np.ndarray | None = None) -> float:
-        use = rows if mask is None else rows[mask[rows]]
-        return float(expit(model.scenarios[key][use] @ beta).mean()) if use.size else float("nan")
-
-    if name.endswith("_split"):
-        rung = name.removesuffix("_split")
-        return {(rung, "top_minus_ninth_tenth", "r2_phi", g):
-                mean_p(("r2_phi", TOP_Q), mask) - mean_p(("r2_phi", NINTH_Q), mask)
-                for g, mask in ladder.groups.items()}
-    out: dict[Key, float] = {}
-    if name in REFIT:
-        for d in ladder.data.depths:
-            out[(name, "depth_curve", "depth", str(d))] = mean_p(("depth", d))
-        lo, hi = ladder.data.depths[0], ladder.data.depths[-1]
-        out[(name, "depth_gap", "depth", ladder.gap_at)] = (out[(name, "depth_curve", "depth", str(lo))]
-                                                            - out[(name, "depth_curve", "depth", str(hi))])
-    for c in CURVES.get(name, ()):
-        for p in CURVE_Q:
-            out[(name, "curve", c, f"{p:.2f}")] = mean_p((c, p))
-    if "r2_pair" in CURVES.get(name, ()):
-        out[(name, "rise_p25_p75", "r2_pair", "")] = (out[(name, "curve", "r2_pair", f"{RISE_Q[1]:.2f}")]
-                                                     - out[(name, "curve", "r2_pair", f"{RISE_Q[0]:.2f}")])
-    if "r2_phi" in CURVES.get(name, ()):
-        out[(name, "top_minus_ninth_tenth", "r2_phi", "all")] = (out[(name, "curve", "r2_phi", f"{TOP_Q:.2f}")]
-                                                                 - out[(name, "curve", "r2_phi", f"{NINTH_Q:.2f}")])
+def readings(name: str, model: Model, setup: Setup, beta: np.ndarray, w: np.ndarray, rows: np.ndarray) -> dict[Key, float]:
+    """The readings of one fitted model, averaged over the resampled targets (weights w)."""
+    p = {key: float(w @ expit(M @ beta)) for key, M in model.points.items()}
+    out: dict[Key, float] = {(name, "predicted_recovery", q, at): v for (q, at), v in p.items()}
+    if name == "depth":
+        lo, hi = setup.lo, setup.hi
+        gap = p[("depth", str(lo))] - p[("depth", str(hi))]
+        y, dep = setup.data.y[rows], setup.data.depth[rows]
+        observed = y[dep == lo].mean() - y[dep == hi].mean() if (dep == lo).any() and (dep == hi).any() else np.nan
+        out[(name, "gap", "depth", f"{lo}_minus_{hi}")] = gap
+        out[(name, "observed_minus_predicted_gap", "depth", f"{lo}_minus_{hi}")] = observed - gap
+    else:
+        out[(name, "step", "r2_phi", "decile_2_minus_decile_1")] = p[("r2_phi", "decile_2")] - p[("r2_phi", "decile_1")]
+        out[(name, "step", "r2_phi", "decile_10_minus_decile_9")] = p[("r2_phi", "decile_10")] - p[("r2_phi", "decile_9")]
+        out[(name, "rise", "r2_pair", "p99_minus_p01")] = p[("r2_pair", "p99")] - p[("r2_pair", "p01")]
     return out
 
 
-def all_values(ladder: Ladder, rows: np.ndarray) -> dict[Key, float]:
-    """Every bootstrapped number for one resample (rows), keyed; missing where a fit failed."""
+def all_values(setup: Setup, rows: np.ndarray) -> dict[Key, float]:
+    """Every bootstrapped number for one resample (rows); missing where a fit failed."""
+    n = setup.data.y.size
+    w = np.bincount(rows, minlength=n).astype(np.float64) / rows.size
+    y = setup.data.y[rows]
     vals: dict[Key, float] = {}
-    y = ladder.data.y[rows]
-    for name, model in ladder.models.items():
+    for name, model in setup.models.items():
         res, flagged = fit_glm(y, model.X[rows])
         vals[(name, "flag", "", "")] = float(flagged)
         if res is not None:
-            vals.update(readings(name, model, ladder, np.asarray(res.params), rows))
-    for (rung, rd, c, at) in [key for key in vals if key[0] == "M4" and key[1] == "top_minus_ninth_tenth"]:
-        if ("M3", rd, c, at) in vals:                          # how the drop changes once the neighbour enters
-            vals[("M4_minus_M3", rd, c, at)] = vals[(rung, rd, c, at)] - vals[("M3", rd, c, at)]
-    for step, first, second in DEPTH_STEPS:
-        a, b = (vals.get((m, "depth_gap", "depth", ladder.gap_at)) for m in (first, second))
-        if a is not None and b is not None:
-            vals[(step, "depth_gap", "depth", ladder.gap_at)] = a - b
+            vals.update(readings(name, model, setup, np.asarray(res.params), w, rows))
     return vals
 
 
-def estimate(ladder: Ladder, idx: np.ndarray, *, workers: int) -> pd.DataFrame:
-    """Point value and interval of every number."""
-    point = all_values(ladder, np.arange(ladder.data.y.size))
+def estimate(setup: Setup, idx: np.ndarray, *, workers: int) -> pd.DataFrame:
+    """Point value and percentile interval of every number."""
+    point = all_values(setup, np.arange(setup.data.y.size))
     keys = list(point)
 
     def statistic(rows: np.ndarray) -> np.ndarray:
-        vals = all_values(ladder, rows)
+        vals = all_values(setup, rows)
         return np.array([vals.get(key, np.nan) for key in keys], dtype=np.float64)
 
     reps = replicate(statistic, idx, workers=workers)
     lo, hi = percentile_ci(reps)
+    failed = np.isnan(reps).sum(axis=0)
+    lo = np.where(failed > ALPHA / 2 * idx.shape[0], np.nan, lo)      # no interval if the tail is undefined
+    hi = np.where(failed > ALPHA / 2 * idx.shape[0], np.nan, hi)
     table = pd.DataFrame(keys, columns=["model", "reading", "quantity", "at"])
+    table["value"] = [setup.values.get((q, a), np.nan) for q, a in zip(table["quantity"], table["at"])]
     table["estimate"], table["ci_lo"], table["ci_hi"] = [point[key] for key in keys], lo, hi
-    table["failed_resamples"] = np.isnan(reps).sum(axis=0)
+    table["failed_resamples"] = failed
     table["resample_mean"] = np.nanmean(reps, axis=0)
     return table
 
 
-def positivity(data: Data, transforms: dict) -> pd.DataFrame:
-    """Per curve point: the targets set to a value of a retention that their ceiling rules out."""
-    rows = []
-    for c in CEILINGS:
-        for p in CURVE_Q:
-            value = float(np.quantile(data.cov[c], p))
-            beyond = data.ceil[c] <= transforms[c].lowest_reachable(value)
-            rows.append({"quantity": c, "at": f"{p:.2f}", "form": transforms[c].form, "value": value,
-                         "targets_beyond_ceiling": int(beyond.sum()), "share": float(beyond.mean())})
+def ceiling_shares(setup: Setup) -> pd.DataFrame:
+    """Per curve point of a fraction: the share of targets held at their own ceiling (for the discussion)."""
+    rows = [{"quantity": q, "at": at, "value": v, "held_at_ceiling": float(np.mean(setup.data.ceil[q] < v))}
+            for (q, at), v in setup.values.items() if q in CEILINGS]
     return pd.DataFrame(rows)
 
 
@@ -371,9 +312,8 @@ def run(targets: pd.DataFrame, idx: np.ndarray, *, workers: int) -> dict[str, pd
     """All regression tables; ``idx`` holds the depth-stratified resamples of the targets (rows)."""
     data = Data.from_targets(targets)
     spec_table, forms = spec_search(data)
-    transforms = {c: Transform.fit(data.cov[c], forms[c]) for c in COVARIATES}
-    ladder = build_ladder(data, transforms)
-    table = estimate(ladder, idx, workers=workers)
+    setup = build(data, forms)
+    table = estimate(setup, idx, workers=workers)
     is_flag = table["reading"] == "flag"
     flags = table[is_flag].reset_index(drop=True)
     return {
@@ -384,5 +324,5 @@ def run(targets: pd.DataFrame, idx: np.ndarray, *, workers: int) -> dict[str, pd
             "model": flags["model"], "flagged_in_point_fit": flags["estimate"] == 1.0,
             "flagged_resamples": (flags["resample_mean"] * idx.shape[0]).round().astype(int),
             "resamples": idx.shape[0]}),
-        "positivity": positivity(data, transforms),
+        "ceiling": ceiling_shares(setup),
     }
